@@ -6002,3 +6002,386 @@ mod dk28_status_rekey_and_cli {
         assert!(String::from_utf8_lossy(&wrap_bad.stderr).contains("scope mismatch"));
     }
 }
+
+mod wave3_perfection_pins {
+    use std::ops::Deref;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use deadbolt::custody::FixtureCustody;
+    use deadbolt::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
+
+    const VALUE_SYNTH: &str = "SYNTHETIC-TEST-VALUE-wave3-secret-4012";
+    const PASS_SYNTH: &str = "SYNTHETIC-TEST-VALUE-wave3-passphrase-9012";
+    const T0: i64 = 1_700_000_000;
+
+    static SEQ: AtomicUsize = AtomicUsize::new(0);
+
+    struct TempDir(PathBuf);
+
+    impl Deref for TempDir {
+        type Target = Path;
+
+        fn deref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn temp_dir(tag: &str) -> TempDir {
+        let n = SEQ.fetch_add(1, Ordering::SeqCst);
+        let dir =
+            std::env::temp_dir().join(format!("deadbolt-wave3-{}-{tag}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        TempDir(dir)
+    }
+
+    struct FixedPass;
+    impl PassphraseSource for FixedPass {
+        fn passphrase(&self) -> Option<Zeroizing<Vec<u8>>> {
+            Some(Zeroizing::new(PASS_SYNTH.as_bytes().to_vec()))
+        }
+    }
+
+    #[test]
+    fn audit_rejects_out_of_range_instant_before_plaintext_adoption() {
+        let dir = temp_dir("audit-instant");
+        let state = dir.join("plain.json");
+        let plain =
+            "{\"format\":\"deadbolt-state/1\",\"credentials\":[],\"grants\":[],\"audit\":[]}\n";
+        std::fs::write(&state, plain).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&state, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let custody = FixtureCustody::new();
+        let pass = FixedPass;
+        let adopting = Unlock {
+            route: Some(Route::Passphrase),
+            custody: &custody,
+            passphrase: &pass,
+        };
+        for bad_now in [-1, deadbolt::INSTANT_MAX + 1] {
+            let err = deadbolt::audit(&state, &adopting, bad_now).unwrap_err();
+            assert!(
+                matches!(err, Error::Caller(_)),
+                "expected Caller error for {bad_now}, got {err:?}"
+            );
+            assert_eq!(std::fs::read_to_string(&state).unwrap(), plain);
+        }
+        let entries = deadbolt::audit(&state, &adopting, T0).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].kind, "adopt");
+    }
+
+    #[test]
+    fn check_scopes_preserves_interleaved_duplicate_before_malformed_order() {
+        let dir = temp_dir("scope-order");
+        let state = dir.join("state.json");
+        let custody = FixtureCustody::new();
+        let pass = FixedPass;
+        let unlock = Unlock {
+            route: Some(Route::Passphrase),
+            custody: &custody,
+            passphrase: &pass,
+        };
+        let scopes = [
+            Scope {
+                resource: "bucket".to_string(),
+                action: "read".to_string(),
+            },
+            Scope {
+                resource: "bad/res".to_string(),
+                action: "read".to_string(),
+            },
+            Scope {
+                resource: "bucket".to_string(),
+                action: "read".to_string(),
+            },
+        ];
+        let err =
+            deadbolt::enroll(&state, &unlock, "api-key", VALUE_SYNTH, &scopes, T0).unwrap_err();
+        assert_eq!(err.to_string(), "an enrollment must not repeat a scope");
+    }
+
+    #[test]
+    fn names_envelope_matches_format_prefix_without_materializing_values() {
+        assert!(deadbolt::envelope::names_envelope(
+            "{\"ciphertext\":\"00\",\"format\":\"deadbolt-envelope/1\",\"header\":{},\"nonce\":\"00\"}"
+        ));
+        assert!(deadbolt::envelope::names_envelope(
+            "{\"format\":\"deadbolt-state/1\",\"format\":\"deadbolt-envelope/2\"}"
+        ));
+        assert!(!deadbolt::envelope::names_envelope(
+            "{\"format\":\"deadbolt-envelope/1\",\"format\":\"deadbolt-state/1\"}"
+        ));
+        assert!(!deadbolt::envelope::names_envelope("{\"format\":42}"));
+        assert!(!deadbolt::envelope::names_envelope("[1, 2, 3]"));
+        assert!(!deadbolt::envelope::names_envelope("not json"));
+    }
+
+    #[test]
+    fn cli_value_file_io_and_utf8_option_names_and_plus_ttl_overflow_are_exact() {
+        let dir = temp_dir("cli-diag");
+        let state = dir.join("state.json");
+        let state_str = state.to_string_lossy().into_owned();
+        let exe = env!("CARGO_BIN_EXE_deadbolt");
+
+        // Missing value-file reports filesystem refusal naming the path.
+        let missing_vf = dir.join("does-not-exist.txt");
+        let missing_vf_str = missing_vf.to_string_lossy().into_owned();
+        let out_io = Command::new(exe)
+            .args([
+                "--state",
+                &state_str,
+                "--route",
+                "passphrase",
+                "enroll",
+                "--name",
+                "api-key",
+                "--value-file",
+                &missing_vf_str,
+                "--scope",
+                "bucket:read",
+            ])
+            .env("DEADBOLT_PASSPHRASE", PASS_SYNTH)
+            .output()
+            .unwrap();
+        assert_eq!(out_io.status.code(), Some(2));
+        let err_io = String::from_utf8_lossy(&out_io.stderr);
+        assert!(
+            err_io.contains("the filesystem refused the path") && err_io.contains(&missing_vf_str),
+            "unexpected io stderr: {err_io}"
+        );
+
+        // Non-UTF-8 value-file reports text decoding caller refusal.
+        let bin_vf = dir.join("bad-utf8.bin");
+        std::fs::write(&bin_vf, [0xffu8, 0xfeu8]).unwrap();
+        let bin_vf_str = bin_vf.to_string_lossy().into_owned();
+        let out_utf8 = Command::new(exe)
+            .args([
+                "--state",
+                &state_str,
+                "--route",
+                "passphrase",
+                "enroll",
+                "--name",
+                "api-key",
+                "--value-file",
+                &bin_vf_str,
+                "--scope",
+                "bucket:read",
+            ])
+            .env("DEADBOLT_PASSPHRASE", PASS_SYNTH)
+            .output()
+            .unwrap();
+        assert_eq!(out_utf8.status.code(), Some(2));
+        assert!(
+            String::from_utf8_lossy(&out_utf8.stderr)
+                .contains("the value file cannot be read as text"),
+            "unexpected utf8 stderr: {}",
+            String::from_utf8_lossy(&out_utf8.stderr)
+        );
+
+        // Missing required option names the missing option.
+        let out_req = Command::new(exe)
+            .args([
+                "--state",
+                &state_str,
+                "--route",
+                "passphrase",
+                "enroll",
+                "--name",
+                "api-key",
+                "--scope",
+                "bucket:read",
+            ])
+            .env("DEADBOLT_PASSPHRASE", PASS_SYNTH)
+            .output()
+            .unwrap();
+        assert_eq!(out_req.status.code(), Some(2));
+        assert!(
+            String::from_utf8_lossy(&out_req.stderr)
+                .contains("the required option --value-file is missing from the call"),
+            "unexpected missing-opt stderr: {}",
+            String::from_utf8_lossy(&out_req.stderr)
+        );
+
+        // Duplicated single-valued option names the duplicated option.
+        let vf = dir.join("val.txt");
+        std::fs::write(&vf, VALUE_SYNTH).unwrap();
+        let vf_str = vf.to_string_lossy().into_owned();
+        let out_dup = Command::new(exe)
+            .args([
+                "--state",
+                &state_str,
+                "--route",
+                "passphrase",
+                "enroll",
+                "--name",
+                "api-key",
+                "--name",
+                "api-key-2",
+                "--value-file",
+                &vf_str,
+                "--scope",
+                "bucket:read",
+            ])
+            .env("DEADBOLT_PASSPHRASE", PASS_SYNTH)
+            .output()
+            .unwrap();
+        assert_eq!(out_dup.status.code(), Some(2));
+        assert!(
+            String::from_utf8_lossy(&out_dup.stderr)
+                .contains("the option --name takes one value and was given more than once"),
+            "unexpected dup-opt stderr: {}",
+            String::from_utf8_lossy(&out_dup.stderr)
+        );
+
+        // Enroll cleanly so grant can exercise leading-plus overflow on --ttl.
+        let ok_enroll = Command::new(exe)
+            .args([
+                "--state",
+                &state_str,
+                "--route",
+                "passphrase",
+                "enroll",
+                "--name",
+                "api-key",
+                "--value-file",
+                &vf_str,
+                "--scope",
+                "bucket:read",
+            ])
+            .env("DEADBOLT_PASSPHRASE", PASS_SYNTH)
+            .output()
+            .unwrap();
+        assert!(ok_enroll.status.success());
+
+        let out_plus_ttl = Command::new(exe)
+            .args([
+                "--state",
+                &state_str,
+                "grant",
+                "--credential",
+                "api-key",
+                "--scope",
+                "bucket:read",
+                "--ttl",
+                "+99999999999999999999999999",
+            ])
+            .env("DEADBOLT_PASSPHRASE", PASS_SYNTH)
+            .output()
+            .unwrap();
+        assert_eq!(out_plus_ttl.status.code(), Some(2));
+        assert!(
+            String::from_utf8_lossy(&out_plus_ttl.stderr)
+                .contains("the time to live must stand from 1 to 86400 seconds"),
+            "unexpected plus-ttl stderr: {}",
+            String::from_utf8_lossy(&out_plus_ttl.stderr)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cli_accepts_non_utf8_passphrase_bytes_from_environment() {
+        use std::ffi::OsString;
+        use std::os::unix::ffi::OsStringExt;
+
+        let dir = temp_dir("non-utf8-env-pass");
+        let state = dir.join("state.json");
+        let state_str = state.to_string_lossy().into_owned();
+        let vf = dir.join("val.txt");
+        std::fs::write(&vf, VALUE_SYNTH).unwrap();
+        let vf_str = vf.to_string_lossy().into_owned();
+        let exe = env!("CARGO_BIN_EXE_deadbolt");
+        let raw_pass = OsString::from_vec(vec![0xff, 0xfe, b'S', b'Y', b'N', b'T', b'H']);
+
+        let en = Command::new(exe)
+            .args([
+                "--state",
+                &state_str,
+                "--route",
+                "passphrase",
+                "enroll",
+                "--name",
+                "api-key",
+                "--value-file",
+                &vf_str,
+                "--scope",
+                "bucket:read",
+            ])
+            .env("DEADBOLT_PASSPHRASE", &raw_pass)
+            .output()
+            .unwrap();
+        assert!(
+            en.status.success(),
+            "stderr={}",
+            String::from_utf8_lossy(&en.stderr)
+        );
+
+        let gr = Command::new(exe)
+            .args([
+                "--state",
+                &state_str,
+                "grant",
+                "--credential",
+                "api-key",
+                "--scope",
+                "bucket:read",
+                "--ttl",
+                "60",
+            ])
+            .env("DEADBOLT_PASSPHRASE", &raw_pass)
+            .output()
+            .unwrap();
+        assert!(gr.status.success());
+        let parsed: serde_json::Value = serde_json::from_slice(&gr.stdout).unwrap();
+        let token = parsed["token"].as_str().unwrap();
+
+        let rd = Command::new(exe)
+            .args([
+                "--state",
+                &state_str,
+                "redeem",
+                "--token",
+                token,
+                "--scope",
+                "bucket:read",
+            ])
+            .env("DEADBOLT_PASSPHRASE", &raw_pass)
+            .output()
+            .unwrap();
+        assert!(rd.status.success());
+        assert_eq!(String::from_utf8_lossy(&rd.stdout).trim_end(), VALUE_SYNTH);
+
+        // Open the CLI-created store directly through the library with the exact
+        // raw non-UTF-8 bytes so any lossy UTF-8 replacement in CliPassphrase fails.
+        struct RawBytesPass;
+        impl PassphraseSource for RawBytesPass {
+            fn passphrase(&self) -> Option<Zeroizing<Vec<u8>>> {
+                Some(Zeroizing::new(vec![
+                    0xff, 0xfe, b'S', b'Y', b'N', b'T', b'H',
+                ]))
+            }
+        }
+        let custody = FixtureCustody::new();
+        let raw_source = RawBytesPass;
+        let lib_unlock = Unlock {
+            route: None,
+            custody: &custody,
+            passphrase: &raw_source,
+        };
+        let status = deadbolt::status(&state, &lib_unlock, T0).unwrap();
+        assert_eq!(status.credentials.len(), 1);
+        assert_eq!(status.credentials[0].name, "api-key");
+    }
+}

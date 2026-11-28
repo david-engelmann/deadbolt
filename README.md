@@ -136,7 +136,7 @@ error: redeem refused, expired
 
 ### Cutoff
 
-Cutoff ends every grant that carries one run identifier, in one act. A grant the cutoff ended refuses redemption as revoked, because the grant no longer stands.
+Cutoff ends every live grant that carries one run identifier, in one act. A grant the cutoff ended refuses redemption as revoked, because the grant no longer stands.
 
 ```
 deadbolt --state usage.json cutoff --run demo-run
@@ -150,7 +150,7 @@ error: redeem refused, revoked
 
 ### Rotation
 
-Rotation replaces a credential with a successor under a new name in one act, and it ends every grant that stands live against the predecessor. The run below stands on the passphrase route, the only route this box and continuous integration can run, because no platform keychain service answers on either, and the shapes it prints are the shapes both routes print. It runs on its own store named rotation.json, apart from the usage.json sequence the earlier sections share.
+Rotation replaces a credential with a successor under a new name in one act, and it ends every grant that stands live against the predecessor. The run below stands on the passphrase route, the only route this box can run, because no platform keychain service answers on it, and in continuous integration a live Secret Service answers only for the armed custody round trip on Linux and for no worked example, and the shapes it prints are the shapes both routes print. It runs on its own store named rotation.json, apart from the usage.json sequence the earlier sections share.
 
 ```
 export DEADBOLT_PASSPHRASE='SYNTHETIC-TEST-VALUE-passphrase'

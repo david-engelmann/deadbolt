@@ -132,9 +132,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     child_env = dict(os.environ)
-    child_env.pop("DEADBOLT_TOKEN", None)
-    child_env.pop("DEADBOLT_PASSPHRASE", None)
-    child_env.pop("DEADBOLT_NEW_PASSPHRASE", None)
+    for name in RESERVED_ENV_NAMES:
+        child_env.pop(name, None)
     child_env[ns.env_var] = secret
 
     try:

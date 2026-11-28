@@ -17,7 +17,7 @@ use crate::custody::{
     StoreKey, ARGON2_MEMORY_MAX_KIB, ARGON2_MEMORY_MIN_KIB, ARGON2_TIME_MAX, ARGON2_TIME_MIN,
     SALT_LEN,
 };
-use crate::{hex, Error, Route, FORMAT};
+use crate::{fill_random, hex, Error, Route, FORMAT};
 
 /// The format name every envelope carries, DK-15.
 pub const ENVELOPE_FORMAT: &str = "deadbolt-envelope/1";
@@ -36,6 +36,12 @@ pub const KDF_ALGORITHM: &str = "argon2id";
 /// format, in the pattern of DK-2.
 fn envelope_unreadable() -> Error {
     Error::Corrupt("the envelope does not parse as the deadbolt-envelope/1 format".to_string())
+}
+
+/// The corruption wording when an envelope header's optional KDF block
+/// disagrees with its custody route, DK-17.
+pub fn header_field_set_mismatch() -> Error {
+    Error::Corrupt("the envelope header field set does not match its route".to_string())
 }
 
 /// The refusal wording for an authentication failure, DK-22. The one
@@ -173,13 +179,125 @@ struct KdfWire {
 /// the landed broker has always used, so a corrupt plaintext store
 /// keeps the wordings it has always drawn.
 pub fn names_envelope(text: &str) -> bool {
-    let value: serde_json::Value = match serde_json::from_str(text) {
-        Ok(value) => value,
-        Err(_) => return false,
-    };
-    match value.get("format").and_then(|format| format.as_str()) {
-        Some(format) => format.starts_with("deadbolt-envelope/"),
-        None => false,
+    struct MaybeStr(Option<String>);
+
+    impl<'de> Deserialize<'de> for MaybeStr {
+        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            struct V;
+            impl<'de> serde::de::Visitor<'de> for V {
+                type Value = MaybeStr;
+                fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    f.write_str("any JSON value")
+                }
+                fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<MaybeStr, E> {
+                    Ok(MaybeStr(Some(v.to_string())))
+                }
+                fn visit_string<E: serde::de::Error>(self, v: String) -> Result<MaybeStr, E> {
+                    Ok(MaybeStr(Some(v)))
+                }
+                fn visit_bool<E: serde::de::Error>(self, _: bool) -> Result<MaybeStr, E> {
+                    Ok(MaybeStr(None))
+                }
+                fn visit_i64<E: serde::de::Error>(self, _: i64) -> Result<MaybeStr, E> {
+                    Ok(MaybeStr(None))
+                }
+                fn visit_u64<E: serde::de::Error>(self, _: u64) -> Result<MaybeStr, E> {
+                    Ok(MaybeStr(None))
+                }
+                fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<MaybeStr, E> {
+                    Ok(MaybeStr(None))
+                }
+                fn visit_none<E: serde::de::Error>(self) -> Result<MaybeStr, E> {
+                    Ok(MaybeStr(None))
+                }
+                fn visit_unit<E: serde::de::Error>(self) -> Result<MaybeStr, E> {
+                    Ok(MaybeStr(None))
+                }
+                fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                    self,
+                    mut seq: A,
+                ) -> Result<MaybeStr, A::Error> {
+                    while seq.next_element::<serde::de::IgnoredAny>()?.is_some() {}
+                    Ok(MaybeStr(None))
+                }
+                fn visit_map<A: serde::de::MapAccess<'de>>(
+                    self,
+                    mut map: A,
+                ) -> Result<MaybeStr, A::Error> {
+                    while map
+                        .next_entry::<serde::de::IgnoredAny, serde::de::IgnoredAny>()?
+                        .is_some()
+                    {}
+                    Ok(MaybeStr(None))
+                }
+            }
+            deserializer.deserialize_any(V)
+        }
+    }
+
+    struct FormatProbe(Option<String>);
+
+    impl<'de> Deserialize<'de> for FormatProbe {
+        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            struct V;
+            impl<'de> serde::de::Visitor<'de> for V {
+                type Value = FormatProbe;
+                fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    f.write_str("any JSON value")
+                }
+                fn visit_bool<E: serde::de::Error>(self, _: bool) -> Result<FormatProbe, E> {
+                    Ok(FormatProbe(None))
+                }
+                fn visit_i64<E: serde::de::Error>(self, _: i64) -> Result<FormatProbe, E> {
+                    Ok(FormatProbe(None))
+                }
+                fn visit_u64<E: serde::de::Error>(self, _: u64) -> Result<FormatProbe, E> {
+                    Ok(FormatProbe(None))
+                }
+                fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<FormatProbe, E> {
+                    Ok(FormatProbe(None))
+                }
+                fn visit_str<E: serde::de::Error>(self, _: &str) -> Result<FormatProbe, E> {
+                    Ok(FormatProbe(None))
+                }
+                fn visit_string<E: serde::de::Error>(self, _: String) -> Result<FormatProbe, E> {
+                    Ok(FormatProbe(None))
+                }
+                fn visit_none<E: serde::de::Error>(self) -> Result<FormatProbe, E> {
+                    Ok(FormatProbe(None))
+                }
+                fn visit_unit<E: serde::de::Error>(self) -> Result<FormatProbe, E> {
+                    Ok(FormatProbe(None))
+                }
+                fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                    self,
+                    mut seq: A,
+                ) -> Result<FormatProbe, A::Error> {
+                    while seq.next_element::<serde::de::IgnoredAny>()?.is_some() {}
+                    Ok(FormatProbe(None))
+                }
+                fn visit_map<A: serde::de::MapAccess<'de>>(
+                    self,
+                    mut map: A,
+                ) -> Result<FormatProbe, A::Error> {
+                    let mut format = None;
+                    while let Some(key) = map.next_key::<std::borrow::Cow<'de, str>>()? {
+                        if key == "format" {
+                            format = map.next_value::<MaybeStr>()?.0;
+                        } else {
+                            map.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                    Ok(FormatProbe(format))
+                }
+            }
+            deserializer.deserialize_any(V)
+        }
+    }
+
+    match serde_json::from_str::<FormatProbe>(text) {
+        Ok(FormatProbe(Some(format))) => format.starts_with("deadbolt-envelope/"),
+        _ => false,
     }
 }
 
@@ -247,11 +365,7 @@ pub fn parse_envelope(text: &str) -> Result<Sealed, Error> {
                 salt,
             })
         }
-        _ => {
-            return Err(Error::Corrupt(
-                "the envelope header field set does not match its route".to_string(),
-            ))
-        }
+        _ => return Err(header_field_set_mismatch()),
     };
     let nonce = decode_hex(&wire.nonce).ok_or_else(|| {
         Error::Corrupt(
@@ -302,8 +416,7 @@ pub fn store_id_shape_ok(store_id: &str) -> bool {
 pub fn seal(header: &Header, key: &StoreKey, plaintext: &[u8]) -> Result<String, Error> {
     let header_raw = header.render();
     let mut nonce = [0u8; NONCE_LEN];
-    getrandom::fill(&mut nonce)
-        .map_err(|_| Error::Io(std::io::Error::other("the random source refused")))?;
+    fill_random(&mut nonce)?;
     let ciphertext = encrypt(key, &nonce, header_raw.as_bytes(), plaintext)?;
     Ok(format!(
         "{{\"ciphertext\":\"{}\",\"format\":\"{ENVELOPE_FORMAT}\",\"header\":{header_raw},\"nonce\":\"{}\"}}",

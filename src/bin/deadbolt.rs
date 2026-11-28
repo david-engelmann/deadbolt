@@ -13,7 +13,7 @@
 //! with every error as one line on standard error.
 
 use std::io::{IsTerminal, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, SystemTimeError, UNIX_EPOCH};
@@ -82,6 +82,14 @@ fn exit_code(err: &Error) -> u8 {
 
 fn caller(message: &str) -> Error {
     Error::Caller(message.to_string())
+}
+
+fn missing_option_value() -> Error {
+    caller("an option that takes a value stands with no value after it")
+}
+
+fn unknown_command() -> Error {
+    caller("the command is not one of enroll, retire, rotate, replace, grant, redeem, revoke, cutoff, audit, status, rekey")
 }
 
 fn now_seconds() -> Result<i64, Error> {
@@ -206,22 +214,16 @@ const GLOBAL_OPTIONS: [&str; 2] = ["--state", "--route"];
 /// A minimal option reader over the arguments of one command.
 struct Options {
     pairs: Vec<(String, String)>,
-    flags: Vec<String>,
 }
 
 impl Options {
-    fn parse(args: &[String], valued: &[&str], flags: &[&str]) -> Result<Options, Error> {
-        let mut options = Options {
-            pairs: Vec::new(),
-            flags: Vec::new(),
-        };
+    fn parse(args: &[String], valued: &[&str]) -> Result<Options, Error> {
+        let mut options = Options { pairs: Vec::new() };
         let mut index = 0;
         while index < args.len() {
             let arg = &args[index];
             if valued.contains(&arg.as_str()) {
-                let value = args.get(index + 1).ok_or_else(|| {
-                    caller("an option that takes a value stands with no value after it")
-                })?;
+                let value = args.get(index + 1).ok_or_else(missing_option_value)?;
                 // A token naming an option this command itself
                 // offers is not a value, so the option stands with
                 // no value after it, audit finding DK-A10, and the
@@ -229,19 +231,11 @@ impl Options {
                 // carries, audit finding DK-A39. A value that
                 // merely begins with hyphens and names no offered
                 // option still parses as a value.
-                if valued.contains(&value.as_str())
-                    || flags.contains(&value.as_str())
-                    || GLOBAL_OPTIONS.contains(&value.as_str())
-                {
-                    return Err(caller(
-                        "an option that takes a value stands with no value after it",
-                    ));
+                if valued.contains(&value.as_str()) || GLOBAL_OPTIONS.contains(&value.as_str()) {
+                    return Err(missing_option_value());
                 }
                 options.pairs.push((arg.clone(), value.clone()));
                 index += 2;
-            } else if flags.contains(&arg.as_str()) {
-                options.flags.push(arg.clone());
-                index += 1;
             } else {
                 return Err(caller(
                     "an argument the command does not offer stands in the call",
@@ -261,15 +255,18 @@ impl Options {
         match found.len() {
             0 => Ok(None),
             1 => Ok(Some(found[0].clone())),
-            _ => Err(caller(
-                "an option that takes one value was given more than once",
-            )),
+            _ => Err(Error::Caller(format!(
+                "the option {name} takes one value and was given more than once"
+            ))),
         }
     }
 
     fn required(&self, name: &str) -> Result<String, Error> {
-        self.one(name)?
-            .ok_or_else(|| caller("a required option is missing from the call"))
+        self.one(name)?.ok_or_else(|| {
+            Error::Caller(format!(
+                "the required option {name} is missing from the call"
+            ))
+        })
     }
 
     fn many(&self, name: &str) -> Vec<String> {
@@ -315,8 +312,9 @@ fn scopes_option(options: &Options, act: &str) -> Result<Vec<Scope>, Error> {
 }
 
 fn read_value_file(path: &str) -> Result<String, Error> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|_| caller("the value file cannot be read as text"))?;
+    let bytes = std::fs::read(path).map_err(|err| deadbolt::io_refusal(Path::new(path), err))?;
+    let text =
+        String::from_utf8(bytes).map_err(|_| caller("the value file cannot be read as text"))?;
     let stripped = text
         .strip_suffix("\r\n")
         .or_else(|| text.strip_suffix('\n'))
@@ -341,9 +339,7 @@ fn run(args: &[String]) -> Result<String, Error> {
     let mut index = 2;
     let mut route = None;
     if args.get(index).map(String::as_str) == Some("--route") {
-        let value = args
-            .get(index + 1)
-            .ok_or_else(|| caller("an option that takes a value stands with no value after it"))?;
+        let value = args.get(index + 1).ok_or_else(missing_option_value)?;
         route = Some(match value.as_str() {
             "keychain" => Route::Keychain,
             "passphrase" => Route::Passphrase,
@@ -351,9 +347,10 @@ fn run(args: &[String]) -> Result<String, Error> {
         });
         index += 2;
     }
-    let command = args.get(index).map(String::as_str).ok_or_else(|| {
-        caller("the command is not one of enroll, retire, rotate, replace, grant, redeem, revoke, cutoff, audit, status, rekey")
-    })?;
+    let command = args
+        .get(index)
+        .map(String::as_str)
+        .ok_or_else(unknown_command)?;
     let rest = &args[index + 1..];
     let now = now_seconds()?;
     let backend = platform_backend();
@@ -366,7 +363,7 @@ fn run(args: &[String]) -> Result<String, Error> {
     };
     match command {
         "enroll" => {
-            let options = Options::parse(rest, &["--name", "--value-file", "--scope"], &[])?;
+            let options = Options::parse(rest, &["--name", "--value-file", "--scope"])?;
             let name = options.required("--name")?;
             let value_file = options.required("--value-file")?;
             let scopes = scopes_option(&options, "enroll")?;
@@ -375,7 +372,7 @@ fn run(args: &[String]) -> Result<String, Error> {
             Ok(format!("{}\n", serde_json::json!({"enrolled": name})))
         }
         "retire" => {
-            let options = Options::parse(rest, &["--name"], &[])?;
+            let options = Options::parse(rest, &["--name"])?;
             let name = options.required("--name")?;
             let ended = deadbolt::retire(&state, &unlock, &name, now)?;
             Ok(format!(
@@ -385,7 +382,7 @@ fn run(args: &[String]) -> Result<String, Error> {
         }
         "rotate" => {
             let options =
-                Options::parse(rest, &["--name", "--new-name", "--value-file", "--scope"], &[])?;
+                Options::parse(rest, &["--name", "--new-name", "--value-file", "--scope"])?;
             let name = options.required("--name")?;
             let new_name = options.required("--new-name")?;
             let value_file = options.required("--value-file")?;
@@ -398,7 +395,7 @@ fn run(args: &[String]) -> Result<String, Error> {
             ))
         }
         "replace" => {
-            let options = Options::parse(rest, &["--name", "--value-file", "--scope"], &[])?;
+            let options = Options::parse(rest, &["--name", "--value-file", "--scope"])?;
             let name = options.required("--name")?;
             let value_file = options.required("--value-file")?;
             let scopes = scopes_option(&options, "replace")?;
@@ -411,19 +408,19 @@ fn run(args: &[String]) -> Result<String, Error> {
             ))
         }
         "grant" => {
-            let options =
-                Options::parse(rest, &["--credential", "--scope", "--ttl", "--run"], &[])?;
+            let options = Options::parse(rest, &["--credential", "--scope", "--ttl", "--run"])?;
             let credential = options.required("--credential")?;
             let scope = parse_scope(&options.required("--scope")?)?;
             let ttl_text = options.required("--ttl")?;
             let ttl: u64 = ttl_text.parse().map_err(|_| {
-                // A text of digits alone that fails the parse has
-                // overflowed the type. It is a whole number standing
-                // outside the accepted range, so it draws the range
+                // A whole-number text accepted by the unsigned grammar
+                // (digits with at most one leading plus sign) that fails
+                // the parse has overflowed the type, so it draws the range
                 // wording the library speaks for that condition,
-                // audit finding DK-A25.
-                let overflowed = !ttl_text.is_empty()
-                    && ttl_text.bytes().all(|byte| byte.is_ascii_digit());
+                // audit finding DK-A25 and perfection finding DK-P40.
+                let digits = ttl_text.strip_prefix('+').unwrap_or(&ttl_text);
+                let overflowed =
+                    !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
                 if overflowed {
                     Error::Caller(format!(
                         "the time to live must stand from {} to {} seconds",
@@ -454,20 +451,20 @@ fn run(args: &[String]) -> Result<String, Error> {
             ))
         }
         "redeem" => {
-            let options = Options::parse(rest, &["--token", "--scope"], &[])?;
+            let options = Options::parse(rest, &["--token", "--scope"])?;
             let token = options.required("--token")?;
             let scope = parse_scope(&options.required("--scope")?)?;
             let value = deadbolt::redeem(&state, &unlock, &token, &scope, now)?;
             Ok(format!("{value}\n"))
         }
         "revoke" => {
-            let options = Options::parse(rest, &["--grant"], &[])?;
+            let options = Options::parse(rest, &["--grant"])?;
             let grant_id = options.required("--grant")?;
             deadbolt::revoke(&state, &unlock, &grant_id, now)?;
             Ok(format!("{}\n", serde_json::json!({"revoked": grant_id})))
         }
         "cutoff" => {
-            let options = Options::parse(rest, &["--run"], &[])?;
+            let options = Options::parse(rest, &["--run"])?;
             let run = options.required("--run")?;
             let ended = deadbolt::cutoff(&state, &unlock, &run, now)?;
             Ok(format!(
@@ -476,7 +473,7 @@ fn run(args: &[String]) -> Result<String, Error> {
             ))
         }
         "audit" => {
-            let _options = Options::parse(rest, &[], &[])?;
+            let _options = Options::parse(rest, &[])?;
             let entries = deadbolt::audit(&state, &unlock, now)?;
             let mut out = String::new();
             for entry in &entries {
@@ -486,7 +483,7 @@ fn run(args: &[String]) -> Result<String, Error> {
             Ok(out)
         }
         "status" => {
-            let _options = Options::parse(rest, &[], &[])?;
+            let _options = Options::parse(rest, &[])?;
             let summary = deadbolt::status(&state, &unlock, now)?;
             Ok(format!(
                 "{}\n",
@@ -494,7 +491,7 @@ fn run(args: &[String]) -> Result<String, Error> {
             ))
         }
         "rekey" => {
-            let options = Options::parse(rest, &["--to-route"], &[])?;
+            let options = Options::parse(rest, &["--to-route"])?;
             let to_route_text = options.required("--to-route")?;
             let to_route = match to_route_text.as_str() {
                 "keychain" => Route::Keychain,
@@ -511,9 +508,7 @@ fn run(args: &[String]) -> Result<String, Error> {
                 })
             ))
         }
-        _ => Err(caller(
-            "the command is not one of enroll, retire, rotate, replace, grant, redeem, revoke, cutoff, audit, status, rekey",
-        )),
+        _ => Err(unknown_command()),
     }
 }
 

@@ -762,7 +762,9 @@ fn dk29_release_packaging_metadata_and_version_parity() {
         "readme = \"README.md\"",
         "repository = \"https://github.com/david-engelmann/deadbolt\"",
         "homepage = \"https://github.com/david-engelmann/deadbolt\"",
-        "documentation = \"https://docs.rs/deadbolt\"",
+        // Recorded correction: bare deadbolt on crates.io belongs to another project,
+        // so Cargo.toml points documentation at this repository.
+        "documentation = \"https://github.com/david-engelmann/deadbolt\"",
         "keywords = [",
         "categories = [",
         "exclude = [\".github/**\"]",
