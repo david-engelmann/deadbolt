@@ -4,10 +4,11 @@
 //! single JSON document in the deadbolt-state/1 format, sealed inside
 //! the deadbolt-envelope/1 envelope of the envelope module under a
 //! key the custody module holds. Every change is published by atomic
-//! rename under one exclusive advisory lock, and the state file mode
-//! is gated on every open. The obligations this code answers to are
-//! DK-1 to DK-31 in CONTRACT.md.
+//! rename under one exclusive advisory lock, and on Unix the state
+//! file mode is gated on every open. The obligations this code
+//! answers to are DK-1 to DK-31 in CONTRACT.md.
 
+use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 #[cfg(unix)]
@@ -19,8 +20,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use custody::{
-    derive_key, derive_key_with_params, CustodyLoad, KeyCustody, StoreKey, ARGON2_MEMORY_KIB,
-    ARGON2_TIME, KEY_LEN, SALT_LEN,
+    derive_key, derive_key_with_params, CustodyLoad, DerivationError, KeyCustody, StoreKey,
+    ARGON2_MEMORY_KIB, ARGON2_TIME, KEY_LEN, SALT_LEN,
 };
 use envelope::{Header, Kdf, Sealed};
 
@@ -30,11 +31,17 @@ pub mod envelope;
 use zeroize::Zeroize;
 pub use zeroize::Zeroizing;
 
+/// The format name the state document carries, DK-2.
 pub const FORMAT: &str = "deadbolt-state/1";
+/// The shortest time to live in seconds a grant may carry, DK-12.
 pub const TTL_MIN: u64 = 1;
+/// The longest time to live in seconds a grant may carry, DK-12.
 pub const TTL_MAX: u64 = 86_400;
+/// The smallest instant the broker keeps, DK-12.
 pub const INSTANT_MIN: i64 = 0;
+/// The largest instant the broker keeps, DK-12.
 pub const INSTANT_MAX: i64 = 253_402_300_799;
+/// The longest safe name in characters, DK-12.
 pub const NAME_MAX: usize = 64;
 
 /// A typed broker error. The command line maps the variants to exit
@@ -96,7 +103,7 @@ impl From<std::io::Error> for Error {
 /// The environment failure for a filesystem refusal on an operator
 /// supplied path. The line names the path and names the failure as
 /// the filesystem refusing it, as DK-13 states.
-fn io_refusal(path: &Path, err: std::io::Error) -> Error {
+pub fn io_refusal(path: &Path, err: std::io::Error) -> Error {
     Error::Io(std::io::Error::new(
         err.kind(),
         format!("the filesystem refused the path {}, {err}", path.display()),
@@ -597,9 +604,20 @@ fn check_scopes(act: &str, scopes: &[Scope]) -> Result<(), Error> {
     if scopes.is_empty() {
         return Err(Error::Caller(format!("{act} must name at least one scope")));
     }
+    let mut counts: HashMap<(&str, &str), usize> = HashMap::with_capacity(scopes.len());
+    for scope in scopes {
+        *counts
+            .entry((scope.resource.as_str(), scope.action.as_str()))
+            .or_insert(0) += 1;
+    }
     for scope in scopes {
         check_scope(scope)?;
-        if scopes.iter().filter(|other| *other == scope).count() > 1 {
+        if counts
+            .get(&(scope.resource.as_str(), scope.action.as_str()))
+            .copied()
+            .unwrap_or(0)
+            > 1
+        {
             return Err(Error::Caller(format!("{act} must not repeat a scope")));
         }
     }
@@ -631,6 +649,21 @@ fn transplant_refusal() -> Error {
     )
 }
 
+/// The refusal when the keychain service cannot be reached, DK-22.
+fn keychain_unavailable_refusal() -> Error {
+    Error::Refusal("the store is locked because the keychain service is not available".to_string())
+}
+
+/// The caller refusal when a route is named beside a store that already stands, DK-20.
+fn route_beside_standing_store() -> Error {
+    Error::Caller("the custody route stands beside a store that already stands".to_string())
+}
+
+/// Fill a slice from the operating system random source, DK-P28.
+pub(crate) fn fill_random(dest: &mut [u8]) -> Result<(), Error> {
+    getrandom::fill(dest).map_err(|_| Error::Io(std::io::Error::other("the random source refused")))
+}
+
 /// Take and validate the passphrase for one act, DK-19.
 ///
 /// The passphrase is a byte string of 1 to 1024 bytes. A caller that
@@ -651,6 +684,21 @@ fn take_passphrase(unlock: &Unlock) -> Result<Zeroizing<Vec<u8>>, Error> {
     Ok(passphrase)
 }
 
+/// Map a key derivation failure on the open path to its store error class, DK-22.
+///
+/// Rejected derivation parameters answer as envelope corruption under DK-17,
+/// while a runtime derivation failure answers as an operational I/O error.
+pub fn unlock_derivation_error(err: DerivationError) -> Error {
+    match err {
+        DerivationError::InvalidParameters => Error::Corrupt(
+            "the envelope header records KDF parameters the derivation refuses".to_string(),
+        ),
+        DerivationError::DerivationFailed => {
+            Error::Io(std::io::Error::other("the key derivation failed"))
+        }
+    }
+}
+
 /// Obtain the key a standing envelope opens under, DK-20 and DK-22.
 ///
 /// The open follows the recorded route only. Custody failures word
@@ -664,9 +712,7 @@ fn unlock_key(sealed: &Sealed, unlock: &Unlock) -> Result<StoreKey, Error> {
             CustodyLoad::Absent => Err(Error::Refusal(
                 "the store is locked because its keychain entry is missing, and the broker holds no other copy and no fallback will be tried".to_string(),
             )),
-            CustodyLoad::ServiceFailure(_) => Err(Error::Refusal(
-                "the store is locked because the keychain service is not available".to_string(),
-            )),
+            CustodyLoad::ServiceFailure(_) => Err(keychain_unavailable_refusal()),
             CustodyLoad::MalformedEntry(_) => Err(Error::Refusal(
                 "the store is locked because its keychain entry does not hold a store key"
                     .to_string(),
@@ -674,17 +720,13 @@ fn unlock_key(sealed: &Sealed, unlock: &Unlock) -> Result<StoreKey, Error> {
         },
         Route::Passphrase => {
             let passphrase = take_passphrase(unlock)?;
-            let kdf = sealed.header.kdf.as_ref().ok_or_else(|| {
-                Error::Corrupt(
-                    "the envelope header field set does not match its route".to_string(),
-                )
-            })?;
-            derive_key_with_params(&passphrase, &kdf.salt, kdf.memory, kdf.time).map_err(|_| {
-                Error::Corrupt(
-                    "the envelope header records KDF parameters the derivation refuses"
-                        .to_string(),
-                )
-            })
+            let kdf = sealed
+                .header
+                .kdf
+                .as_ref()
+                .ok_or_else(envelope::header_field_set_mismatch)?;
+            derive_key_with_params(&passphrase, &kdf.salt, kdf.memory, kdf.time)
+                .map_err(unlock_derivation_error)
         }
     }
 }
@@ -707,15 +749,13 @@ fn establish_custody(
     match route {
         Route::Keychain => {
             let mut key_bytes = Zeroizing::new([0u8; KEY_LEN]);
-            getrandom::fill(&mut *key_bytes)
-                .map_err(|_| Error::Io(std::io::Error::other("the random source refused")))?;
+            fill_random(&mut *key_bytes)?;
             let key = StoreKey::from_zeroizing(key_bytes);
             let store_id = random_hex(32)?;
-            unlock.custody.store_key(&store_id, &key).map_err(|_| {
-                Error::Refusal(
-                    "the store is locked because the keychain service is not available".to_string(),
-                )
-            })?;
+            unlock
+                .custody
+                .store_key(&store_id, &key)
+                .map_err(|_| keychain_unavailable_refusal())?;
             state.store_id = store_id.clone();
             Ok((
                 Header {
@@ -730,8 +770,7 @@ fn establish_custody(
         Route::Passphrase => {
             let passphrase = take_passphrase(unlock)?;
             let mut salt = [0u8; SALT_LEN];
-            getrandom::fill(&mut salt)
-                .map_err(|_| Error::Io(std::io::Error::other("the random source refused")))?;
+            fill_random(&mut salt)?;
             let key = derive_key(&passphrase, &salt)
                 .map_err(|_| Error::Io(std::io::Error::other("the key derivation failed")))?;
             let store_id = random_hex(32)?;
@@ -926,10 +965,7 @@ impl<'a> Session<'a> {
                 if envelope::names_envelope(&text) {
                     let sealed = envelope::parse_envelope(&text)?;
                     if unlock.route.is_some() {
-                        return Err(Error::Caller(
-                            "the custody route stands beside a store that already stands"
-                                .to_string(),
-                        ));
+                        return Err(route_beside_standing_store());
                     }
                     let key = unlock_key(&sealed, unlock)?;
                     let state = open_document(&sealed, &key)?;
@@ -1091,8 +1127,7 @@ impl<'a> Session<'a> {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
         let mut random = [0u8; 8];
-        getrandom::fill(&mut random)
-            .map_err(|_| Error::Io(std::io::Error::other("the random source refused")))?;
+        fill_random(&mut random)?;
         let temp_path = directory.join(format!(".{file_name}.tmp-{}", hex(&random)));
         let write = (|| -> Result<(), Error> {
             let mut options = OpenOptions::new();
@@ -1152,6 +1187,15 @@ impl<'a> Session<'a> {
         }
         Ok(())
     }
+
+    fn sealed_route_store(&self) -> Result<(Route, String), Error> {
+        match &self.sealing {
+            Sealing::Sealed { header, .. } => Ok((header.route, header.store.clone())),
+            Sealing::Uncreated { .. } => Err(Error::Corrupt(
+                "the store stands unsealed after opening".to_string(),
+            )),
+        }
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -1172,8 +1216,7 @@ fn token_hash(token: &str) -> String {
 
 fn random_hex(bytes: usize) -> Result<String, Error> {
     let mut buffer = vec![0u8; bytes];
-    getrandom::fill(&mut buffer)
-        .map_err(|_| Error::Io(std::io::Error::other("the random source refused")))?;
+    fill_random(&mut buffer)?;
     Ok(hex(&buffer))
 }
 
@@ -1765,6 +1808,7 @@ pub fn cutoff(state_path: &Path, unlock: &Unlock, run_id: &str, now: i64) -> Res
 /// a plaintext store adopts it under DK-23, and the adoption entry
 /// names the instant of the act that adopted.
 pub fn audit(state_path: &Path, unlock: &Unlock, now: i64) -> Result<Vec<AuditEntry>, Error> {
+    check_instant(now)?;
     let session = Session::open(state_path, unlock, now)?;
     Ok(session.state.audit.clone())
 }
@@ -1782,14 +1826,7 @@ pub fn status(state_path: &Path, unlock: &Unlock, now: i64) -> Result<StoreStatu
             "status refused, no store stands at that path".to_string(),
         ));
     }
-    let (route, store) = match &session.sealing {
-        Sealing::Sealed { header, .. } => (header.route, header.store.clone()),
-        Sealing::Uncreated { .. } => {
-            return Err(Error::Corrupt(
-                "the store stands unsealed after opening".to_string(),
-            ))
-        }
-    };
+    let (route, store) = session.sealed_route_store()?;
     let credentials = session
         .state
         .credentials
@@ -1854,9 +1891,7 @@ pub fn rekey(
 ) -> Result<Route, Error> {
     check_instant(now)?;
     if current.route.is_some() {
-        return Err(Error::Caller(
-            "the custody route stands beside a store that already stands".to_string(),
-        ));
+        return Err(route_beside_standing_store());
     }
     let mut session = Session::open(state_path, current, now)?;
     if !session.exists {
@@ -1867,14 +1902,7 @@ pub fn rekey(
     let state_is_symlink = std::fs::symlink_metadata(state_path)
         .map(|meta| meta.file_type().is_symlink())
         .unwrap_or(false);
-    let (old_route, old_store_id) = match &session.sealing {
-        Sealing::Sealed { header, .. } => (header.route, header.store.clone()),
-        Sealing::Uncreated { .. } => {
-            return Err(Error::Corrupt(
-                "the store stands unsealed after opening".to_string(),
-            ))
-        }
-    };
+    let (old_route, old_store_id) = session.sealed_route_store()?;
     let target_unlock = Unlock {
         route: Some(to_route),
         custody: current.custody,

@@ -172,6 +172,28 @@ pub trait KeyCustody: Send + Sync {
     fn delete_key(&self, store_id: &str) -> Result<(), CustodyError>;
 }
 
+/// The two failure forms Argon2id derivation can report on the open path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DerivationError {
+    /// The Argon2id parameters were rejected before derivation.
+    InvalidParameters,
+    /// The Argon2id key derivation itself failed.
+    DerivationFailed,
+}
+
+impl fmt::Display for DerivationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            DerivationError::InvalidParameters => {
+                f.write_str("the Argon2id parameters are invalid")
+            }
+            DerivationError::DerivationFailed => f.write_str("the Argon2id key derivation failed"),
+        }
+    }
+}
+
+impl std::error::Error for DerivationError {}
+
 /// Derive the unlock key for the passphrase route at the parameters
 /// DK-19 pins.
 ///
@@ -182,6 +204,7 @@ pub trait KeyCustody: Send + Sync {
 /// taxonomy, never a panic, audit finding DK-A1.
 pub fn derive_key(passphrase: &[u8], salt: &[u8; SALT_LEN]) -> Result<StoreKey, CustodyError> {
     derive_key_with_params(passphrase, salt, ARGON2_MEMORY_KIB, ARGON2_TIME)
+        .map_err(|err| CustodyError::new(err.to_string()))
 }
 
 /// Derive the unlock key at stated Argon2id parameters.
@@ -191,7 +214,8 @@ pub fn derive_key(passphrase: &[u8], salt: &[u8; SALT_LEN]) -> Result<StoreKey, 
 /// accepts, so opening a store derives at what its header states
 /// rather than at the pinned writer constants. Parameters the
 /// derivation itself refuses, and a derivation that fails, return
-/// as a CustodyError, audit finding DK-A1: this function stands on
+/// as distinguishable [`DerivationError`] variants, audit finding DK-A1
+/// and perfection finding DK-P43: this function stands on
 /// the open path, where its parameters arrive from a header read
 /// off disk, and the broker never panics on input it read.
 pub fn derive_key_with_params(
@@ -199,14 +223,14 @@ pub fn derive_key_with_params(
     salt: &[u8; SALT_LEN],
     memory_kib: u32,
     time: u32,
-) -> Result<StoreKey, CustodyError> {
+) -> Result<StoreKey, DerivationError> {
     let params = Params::new(memory_kib, time, ARGON2_LANES, Some(KEY_LEN))
-        .map_err(|_| CustodyError::new("the Argon2id parameters are invalid"))?;
+        .map_err(|_| DerivationError::InvalidParameters)?;
     let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
     let mut out = Zeroizing::new([0u8; KEY_LEN]);
     argon
         .hash_password_into(passphrase, salt, &mut *out)
-        .map_err(|_| CustodyError::new("the Argon2id key derivation failed"))?;
+        .map_err(|_| DerivationError::DerivationFailed)?;
     Ok(StoreKey::from_zeroizing(out))
 }
 
@@ -221,7 +245,7 @@ pub fn derive_key_with_params(
 /// in the clear. It answers none when the length differs from the
 /// key length, and the caller captures the length before the call
 /// so the diagnostic it builds can name the held byte count. The
-/// diagnostic travels inside the service failure outcome and,
+/// diagnostic travels inside the malformed entry outcome and,
 /// like every backend diagnostic, is carried for classification
 /// and never printed. DK-18 states the discipline this brings
 /// the load path under, that keys cross the seam in a zeroizing
@@ -244,20 +268,20 @@ pub fn store_key_from_secret(secret: &mut Vec<u8>) -> Option<StoreKey> {
 /// derive, and deleting holds nothing to remove because nothing was
 /// ever stored.
 pub struct PassphraseCustody {
-    passphrase: Zeroizing<String>,
+    passphrase: Zeroizing<Vec<u8>>,
     salt: [u8; SALT_LEN],
 }
 
 impl PassphraseCustody {
-    /// Bind a passphrase and the salt its store's header carries.
-    pub fn new(passphrase: Zeroizing<String>, salt: [u8; SALT_LEN]) -> Self {
+    /// Bind a passphrase byte string and the salt its store's header carries.
+    pub fn new(passphrase: Zeroizing<Vec<u8>>, salt: [u8; SALT_LEN]) -> Self {
         PassphraseCustody { passphrase, salt }
     }
 }
 
 impl KeyCustody for PassphraseCustody {
     fn store_key(&self, _store_id: &str, key: &StoreKey) -> Result<(), CustodyError> {
-        let derived = derive_key(self.passphrase.as_bytes(), &self.salt)?;
+        let derived = derive_key(&self.passphrase, &self.salt)?;
         if derived == *key {
             Ok(())
         } else {
@@ -268,7 +292,7 @@ impl KeyCustody for PassphraseCustody {
     }
 
     fn load_key(&self, _store_id: &str) -> CustodyLoad {
-        match derive_key(self.passphrase.as_bytes(), &self.salt) {
+        match derive_key(&self.passphrase, &self.salt) {
             Ok(key) => CustodyLoad::Key(key),
             Err(err) => CustodyLoad::ServiceFailure(err.to_string()),
         }
