@@ -45,7 +45,7 @@ Every grant mints a fresh random id, so a run of your own prints a different id 
 | Mint a scoped capability token for one resource and action, live for 1 to 86400 seconds | Decide whether a tool call may run, which is the portcullis question |
 | Release the real value only while the grant stands live for exactly the scope presented | Recover a store whose keychain entry or passphrase is lost |
 | Revoke one grant, cut off every grant of one run, and rotate, replace, or retire a credential | Ship a Python binding, which stays absent by design |
-| Append an audit entry for every change and every refusal against a standing store, with no value, token, or token hash in it | Take a credential value or a passphrase from a command line argument |
+| Append an audit entry for every change, and for every refusal met after the store opens, with no value, token, or token hash in it | Take a credential value or a passphrase from a command line argument |
 
 ## Related repos
 

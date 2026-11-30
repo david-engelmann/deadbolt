@@ -258,7 +258,7 @@ pub enum GrantStatus {
     Live,
     /// The grant outlived its expiry instant.
     Expired,
-    /// The grant was ended before its expiry by revoke, cutoff, or retirement.
+    /// The grant was ended by revoke, cutoff, or retirement.
     Revoked,
 }
 
@@ -299,9 +299,9 @@ pub struct GrantSummary {
     pub granted_at: i64,
     /// The instant the grant expires, in Unix seconds.
     pub expires_at: i64,
-    /// The instant an act ended the grant early, if one did.
+    /// The instant an act ended the grant, if one did.
     pub ended_at: Option<i64>,
-    /// The act that ended the grant early, such as revoked, cutoff, or retired.
+    /// The act that ended the grant, such as revoked, cutoff, or retired.
     pub end_reason: Option<String>,
     /// The credential incarnation the grant was made against.
     pub incarnation: u64,
@@ -315,7 +315,7 @@ pub struct GrantSummary {
 pub struct StoreStatus {
     /// The custody route the store is bound to.
     pub route: Route,
-    /// The random id the store was created with, the name its keychain entry stands under.
+    /// The random id of the current envelope, which a rekey replaces and the keychain route names its key entry by.
     pub store: String,
     /// Every enrolled credential, without its value.
     pub credentials: Vec<CredentialSummary>,
