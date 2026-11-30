@@ -16,6 +16,53 @@ Deadbolt is one local binary backed by a Rust library, working over one state fi
 SYNTHETIC-TEST-VALUE-api-key
 ```
 
+## Run it
+
+From a fresh clone, the bundled example runs the whole broker cycle inside a temporary directory it removes on exit. It creates a store on the passphrase route with a synthetic passphrase, enrolls one synthetic credential, grants and redeems a token, refuses a scope mismatch, cuts off a run, and rekeys the store. It needs a Rust toolchain and no keychain. On Linux the build also needs `libdbus-1-dev` and `pkg-config`, as [Install](#install) says.
+
+```
+git clone https://github.com/david-engelmann/nightlatch.git
+cd nightlatch
+cargo run -q --example quickstart
+```
+
+```
+1. enrolled storage-api on passphrase route
+2. status verified route=passphrase credentials=1
+3. redeemed grant id=97dc5e9a19f93398dcbda181fc960cd2 without printing secret
+4. scope mismatch refused cleanly
+5. demo-run cut off (grants_ended=1)
+6. store rekeyed and 7 audit entries verified
+```
+
+Every grant mints a fresh random id, so a run of your own prints a different id in line 3. The rest of the output is the same on every run.
+
+## Scope and boundaries
+
+| deadbolt does | deadbolt does not |
+| --- | --- |
+| Keep enrolled credentials in one state file, sealed under a keychain key or a passphrase derived key | Run a daemon, a network service, or a file watcher |
+| Mint a scoped capability token for one resource and action, live for 1 to 86400 seconds | Decide whether a tool call may run, which is the portcullis question |
+| Release the real value only while the grant stands live for exactly the scope presented | Recover a store whose keychain entry or passphrase is lost |
+| Revoke one grant, cut off every grant of one run, and rotate, replace, or retire a credential | Ship a Python binding, which stays absent by design |
+| Append an audit entry for every change and every refusal against a standing store, with no value, token, or token hash in it | Take a credential value or a passphrase from a command line argument |
+
+## Related repos
+
+Deadbolt depends on none of these. The [Optional composition](#optional-composition) section shows how a host can combine them.
+
+- [ironpost](https://github.com/david-engelmann/ironpost), the portcullis tool call firewall, decides whether a proposed call may run before deadbolt releases a credential to it.
+- [arvin](https://github.com/david-engelmann/arvin) keeps an agent run on a staged cutoff and can trigger a deadbolt cutoff for that run.
+- [mayflybox](https://github.com/david-engelmann/mayflybox), the mayfly sandbox, runs one command in a disposable directory with a scrubbed environment.
+- [hookdoctor](https://github.com/david-engelmann/hookdoctor) reports which hooks in an agent harness fire, stay silent, or fire without effect.
+
+## Docs
+
+- [docs/GUIDE.md](docs/GUIDE.md), the operator and credential custody guide.
+- [CONTRACT.md](CONTRACT.md), the obligations the broker meets.
+- [examples/](examples), the Rust quickstart, the Python broker walkthrough, and the redeem wrapper.
+- [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md).
+
 ## Install
 
 Install the `deadbolt` CLI from the `v0.2.0` git tag with Cargo, download prebuilt Linux, macOS, and Windows binary archives from [the v0.2.0 GitHub Release](https://github.com/david-engelmann/deadbolt/releases/tag/v0.2.0), or build from a clean checkout. Pass `--bin deadbolt` so only the `deadbolt` binary is installed without the shared `codepoint_scan` helper.
