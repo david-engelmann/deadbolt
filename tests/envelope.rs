@@ -609,6 +609,21 @@ fn an_empty_or_missing_passphrase_is_a_caller_error() {
     assert_eq!(state_text(&pp_state), before);
 }
 
+#[test]
+fn a_passphrase_at_the_byte_bound_is_admitted() {
+    static AT_BOUND: [u8; 1024] = [b'x'; 1024];
+    let ctx = Ctx {
+        custody: FixtureCustody::new(),
+        supply: Supply(Some(&AT_BOUND)),
+    };
+    let dir = test_dir("passphrase-at-bound");
+    let (state, token) = passphrase_store(&ctx, &dir);
+    assert_eq!(
+        deadbolt::redeem(&state, &ctx.open(), &token, &read_scope(), T0).unwrap(),
+        VALUE
+    );
+}
+
 // DK-20, route binding and creation.
 
 #[test]
