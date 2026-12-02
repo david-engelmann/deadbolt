@@ -178,6 +178,15 @@ fn ci_runs_the_local_gate_commands() {
 }
 
 #[test]
+fn ci_runs_on_push_and_on_pull_request() {
+    let text = read(".github/workflows/ci.yml");
+    let head = text.split("permissions:").next().unwrap();
+    let block = head.split("on:").nth(1).unwrap();
+    assert!(block.contains("  push:\n"));
+    assert!(block.contains("  pull_request:\n"));
+}
+
+#[test]
 fn ci_carries_the_fleet_credential_hygiene() {
     let text = read(".github/workflows/ci.yml");
     // The workflow asks for no more than it uses. Its token
@@ -222,7 +231,7 @@ fn ci_gate_parser_skips_a_step_disabled_with_if_false() {
     let ci_text = read(".github/workflows/ci.yml");
     let gate_step = "      - name: Run the local gate\n        run: cargo test";
     assert!(ci_text.contains(gate_step));
-    for flag in ["false", "\"false\""] {
+    for flag in ["false", "\"false\"", "'false'", "False"] {
         let disabled = ci_text.replace(
             gate_step,
             &format!(
@@ -240,7 +249,7 @@ fn ci_gate_parser_rejects_a_job_disabled_with_if_false() {
     let ci_text = read(".github/workflows/ci.yml");
     let job_head = "  test:\n    runs-on: ubuntu-latest";
     assert!(ci_text.contains(job_head));
-    for flag in ["false", "\"false\""] {
+    for flag in ["false", "\"false\"", "'false'", "False"] {
         let disabled = ci_text.replace(
             job_head,
             &format!("  test:\n    if: {flag}\n    runs-on: ubuntu-latest"),
@@ -336,6 +345,7 @@ fn codepoint_scan_counts_an_em_dash() {
     let result = scan_tree(&dir);
     assert_eq!(result.status, 1);
     assert!(result.stdout.contains("em dash U+2014 count 1"));
+    assert!(result.stdout.contains("en dash U+2013 count 0"));
     assert!(result.stdout.contains("note.md"));
 }
 
@@ -346,6 +356,30 @@ fn codepoint_scan_counts_an_en_dash() {
     let result = scan_tree(&dir);
     assert_eq!(result.status, 1);
     assert!(result.stdout.contains("en dash U+2013 count 1"));
+    assert!(result.stdout.contains("em dash U+2014 count 0"));
+}
+
+#[test]
+fn codepoint_scan_defaults_to_the_working_directory() {
+    let dir = temp_dir("default-root");
+    std::fs::write(dir.join("note.md"), "a\u{2014}b").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(stdout.contains("em dash U+2014 count 1"), "{stdout}");
+    let clean = temp_dir("default-root-clean");
+    std::fs::write(clean.join("clean.md"), "clean").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+        .current_dir(&clean)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(stdout.contains("em dash U+2014 count 0"), "{stdout}");
+    assert!(stdout.contains("en dash U+2013 count 0"), "{stdout}");
 }
 
 #[test]
@@ -399,6 +433,20 @@ fn codepoint_scan_fails_loudly_on_undecodable_input() {
 fn codepoint_scan_counts_a_dash_in_a_file_with_no_suffix() {
     let dir = temp_dir("no-suffix");
     std::fs::write(dir.join("LICENSE"), "a\u{2014}b").unwrap();
+    let result = scan_tree(&dir);
+    assert_eq!(result.status, 1);
+    assert!(result.stdout.contains("em dash U+2014 count 1"));
+}
+
+#[cfg(unix)]
+#[test]
+fn codepoint_scan_counts_a_dash_in_a_file_whose_name_is_not_utf8() {
+    use std::os::unix::ffi::OsStringExt;
+    let dir = temp_dir("non-utf8-name");
+    let mut name_bytes = b"bad.m".to_vec();
+    name_bytes.push(0xFF);
+    let name = std::ffi::OsString::from_vec(name_bytes);
+    std::fs::write(dir.join(name), "a\u{2014}b").unwrap();
     let result = scan_tree(&dir);
     assert_eq!(result.status, 1);
     assert!(result.stdout.contains("em dash U+2014 count 1"));
@@ -532,6 +580,53 @@ fn portability_workflow_carries_the_fleet_credential_hygiene() {
 }
 
 #[test]
+fn portability_workflow_runs_on_push_and_on_pull_request() {
+    let text = read(".github/workflows/portability.yml");
+    let head = text.split("permissions:").next().unwrap();
+    let block = head.split("on:").nth(1).unwrap();
+    assert!(block.contains("  push:\n"));
+    assert!(block.contains("  pull_request:\n"));
+}
+
+#[test]
+fn portability_workflow_runs_the_local_gate_commands() {
+    let text = read(".github/workflows/portability.yml");
+    let jobs = job_sections(&text);
+    for job_name in ["test-macos", "test-windows"] {
+        let (_, body) = jobs
+            .iter()
+            .find(|(name, _)| name == job_name)
+            .unwrap_or_else(|| panic!("the portability workflow carries no {job_name} job"));
+        for run_line in [
+            "        run: cargo test",
+            "        run: cargo run --bin codepoint_scan",
+            "        run: cargo fmt --check",
+            "        run: cargo clippy --all-targets -- -D warnings",
+        ] {
+            assert!(
+                body.lines().any(|line| line == run_line),
+                "{job_name} is missing the run line {run_line}"
+            );
+        }
+    }
+}
+
+#[test]
+fn portability_workflow_arms_the_live_secret_service_round_trip() {
+    let port_text = read(".github/workflows/portability.yml");
+    assert!(port_text.contains("DEADBOLT_LIVE_KEYCHAIN_TEST: \"1\""));
+    assert!(port_text.contains("dbus-run-session"));
+    assert!(port_text.contains("gnome-keyring-daemon --unlock"));
+    assert!(port_text.contains(
+        "cargo test --test custody platform_custody_round_trips_against_a_live_service_when_armed"
+    ));
+    let custody_text = read("tests/custody.rs");
+    assert!(custody_text
+        .contains("fn platform_custody_round_trips_against_a_live_service_when_armed"));
+    assert!(custody_text.contains("DEADBOLT_LIVE_KEYCHAIN_TEST"));
+}
+
+#[test]
 fn codepoint_scan_extra_argument_on_dead_stderr_exits_two() {
     use std::io::Write;
     let dir = temp_dir("extra-argument-dead-stderr");
@@ -627,6 +722,23 @@ fn codepoint_scan_counts_both_dashes_in_one_tree() {
         dir.join("beta.md").display()
     );
     assert_eq!(result.stdout, expected);
+}
+
+#[test]
+fn codepoint_scan_counts_dashes_below_nested_subdirectories() {
+    let dir = temp_dir("nested-dirs");
+    let one = dir.join("outer");
+    let two = one.join("inner");
+    std::fs::create_dir_all(&two).unwrap();
+    std::fs::write(one.join("note.md"), "a\u{2014}b").unwrap();
+    std::fs::write(two.join("note.md"), "a\u{2014}b").unwrap();
+    let result = scan_tree(&dir);
+    assert_eq!(result.status, 1, "{}", result.stderr);
+    assert!(result.stdout.contains("em dash U+2014 count 2"));
+    let one_hit = format!("{}: em dash 1, en dash 0", one.join("note.md").display());
+    let two_hit = format!("{}: em dash 1, en dash 0", two.join("note.md").display());
+    assert!(result.stdout.contains(&one_hit), "{}", result.stdout);
+    assert!(result.stdout.contains(&two_hit), "{}", result.stdout);
 }
 
 #[test]
@@ -864,6 +976,10 @@ fn dk29_release_workflow_carries_the_fleet_credential_hygiene() {
                 assert!(body.contains("REF_TYPE:"));
                 assert!(body.contains("REF_NAME:"));
                 assert!(body.contains("expected = f\"v{ver}\""));
+                assert!(body.contains("if os.environ.get(\"REF_TYPE\") == \"tag\":"));
+                assert!(body.contains(
+                    "assert actual == expected, f\"tag {actual} does not match Cargo.toml {expected}\""
+                ));
             }
             "binaries" => {
                 assert!(body.contains("    needs: verify\n"));
