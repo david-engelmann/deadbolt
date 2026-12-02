@@ -621,8 +621,9 @@ fn portability_workflow_arms_the_live_secret_service_round_trip() {
         "cargo test --test custody platform_custody_round_trips_against_a_live_service_when_armed"
     ));
     let custody_text = read("tests/custody.rs");
-    assert!(custody_text
-        .contains("fn platform_custody_round_trips_against_a_live_service_when_armed"));
+    assert!(
+        custody_text.contains("fn platform_custody_round_trips_against_a_live_service_when_armed")
+    );
     assert!(custody_text.contains("DEADBOLT_LIVE_KEYCHAIN_TEST"));
 }
 

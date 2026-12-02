@@ -236,10 +236,8 @@ fn a_name_at_the_safe_name_bound_is_admitted() {
     let state = dir.join("state.json");
     let name = "a".repeat(64);
     deadbolt::enroll(&state, &h.creating(), &name, VALUE_A, &[read_scope()], T0).unwrap();
-    let receipt =
-        deadbolt::grant(&state, &h.open(), &name, &read_scope(), 60, None, T0).unwrap();
-    let value =
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 1).unwrap();
+    let receipt = deadbolt::grant(&state, &h.open(), &name, &read_scope(), 60, None, T0).unwrap();
+    let value = deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 1).unwrap();
     assert_eq!(value, VALUE_A);
 }
 
@@ -316,7 +314,15 @@ fn grant_at_the_epoch_instant_is_admitted() {
     let dir = test_dir("instant-floor");
     let h = Harness::new();
     let state = dir.join("state.json");
-    deadbolt::enroll(&state, &h.creating(), "cache-key", VALUE_A, &[read_scope()], 0).unwrap();
+    deadbolt::enroll(
+        &state,
+        &h.creating(),
+        "cache-key",
+        VALUE_A,
+        &[read_scope()],
+        0,
+    )
+    .unwrap();
     let receipt =
         deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, 0).unwrap();
     assert_eq!(receipt.expires_at, 60);
@@ -909,10 +915,7 @@ fn corrupt_variants() -> Vec<(String, String)> {
     let mut doc = serde_json::from_str::<serde_json::Value>(&good).unwrap();
     doc["grants"][0]["ended_at"] = serde_json::json!(T0 + 1);
     doc["grants"][0]["end_reason"] = serde_json::json!("expired");
-    variants.push((
-        "an end reason no act stamps".to_string(),
-        doc.to_string(),
-    ));
+    variants.push(("an end reason no act stamps".to_string(), doc.to_string()));
     let mut doc = serde_json::from_str::<serde_json::Value>(&good).unwrap();
     doc["credentials"][0]["scopes"] = serde_json::json!([]);
     variants.push((
