@@ -438,7 +438,9 @@ fn codepoint_scan_counts_a_dash_in_a_file_with_no_suffix() {
     assert!(result.stdout.contains("em dash U+2014 count 1"));
 }
 
-#[cfg(unix)]
+// Linux alone stages this pin: macOS refuses a file name carrying a raw
+// 0xFF byte with EILSEQ, so the staging is impossible there by construction.
+#[cfg(target_os = "linux")]
 #[test]
 fn codepoint_scan_counts_a_dash_in_a_file_whose_name_is_not_utf8() {
     use std::os::unix::ffi::OsStringExt;
