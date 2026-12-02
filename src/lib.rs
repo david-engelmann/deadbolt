@@ -113,9 +113,13 @@ pub fn io_refusal(path: &Path, err: std::io::Error) -> Error {
 /// The four distinct redemption refusal reasons of DK-7.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RedeemRefusal {
+    /// The token is not the token of any grant the store records.
     UnknownToken,
+    /// The grant was ended by a revoke, a cutoff, or a retirement.
     Revoked,
+    /// The grant outlived its expiry instant.
     Expired,
+    /// The scope presented does not match the scope the grant names.
     ScopeMismatch,
 }
 
@@ -190,7 +194,9 @@ pub struct Unlock<'a> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Scope {
+    /// The resource the scope names, such as bucket.
     pub resource: String,
+    /// The action the scope allows on the resource, such as read.
     pub action: String,
 }
 
@@ -203,8 +209,11 @@ pub struct Scope {
 /// appearance and secret material never prints, audit finding
 /// DK-A8.
 pub struct GrantReceipt {
+    /// The id of the new grant, the handle revoke takes.
     pub grant_id: String,
+    /// The capability token, printed once and stored only as its hash.
     pub token: String,
+    /// The instant the grant expires, in Unix seconds.
     pub expires_at: i64,
 }
 
@@ -223,13 +232,21 @@ impl std::fmt::Debug for GrantReceipt {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuditEntry {
+    /// The position of the entry in the audit log, counted from 1.
     pub seq: u64,
+    /// The instant the entry was recorded, in Unix seconds.
     pub at: i64,
+    /// The act the entry records, such as enroll, grant, or redeem.
     pub kind: String,
+    /// The credential the act named, if it named one.
     pub credential: Option<String>,
+    /// The scope resource the act named, if it named a scope.
     pub resource: Option<String>,
+    /// The scope action the act named, if it named a scope.
     pub action: Option<String>,
+    /// The run tag the act carried, if it carried one.
     pub run_id: Option<String>,
+    /// What the act came to, such as enrolled, or refused with its reason.
     pub outcome: String,
 }
 
@@ -237,8 +254,11 @@ pub struct AuditEntry {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum GrantStatus {
+    /// The grant can still be redeemed.
     Live,
+    /// The grant outlived its expiry instant.
     Expired,
+    /// The grant was ended by revoke, cutoff, or retirement.
     Revoked,
 }
 
@@ -248,9 +268,13 @@ pub enum GrantStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CredentialSummary {
+    /// The name the credential was enrolled under.
     pub name: String,
+    /// The scopes the credential may be granted for.
     pub scopes: Vec<Scope>,
+    /// The instant the credential was enrolled, in Unix seconds.
     pub enrolled_at: i64,
+    /// The incarnation of the credential, counted from 1 and raised by each replacement.
     pub incarnation: u64,
 }
 
@@ -261,16 +285,27 @@ pub struct CredentialSummary {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GrantSummary {
+    /// The id of the grant.
     pub id: String,
+    /// The credential the grant releases.
     pub credential: String,
+    /// The scope resource the grant names.
     pub resource: String,
+    /// The scope action the grant names.
     pub action: String,
+    /// The run tag the grant carries, if it was granted with one.
     pub run_id: Option<String>,
+    /// The instant the grant was made, in Unix seconds.
     pub granted_at: i64,
+    /// The instant the grant expires, in Unix seconds.
     pub expires_at: i64,
+    /// The instant an act ended the grant, if one did.
     pub ended_at: Option<i64>,
+    /// The act that ended the grant, such as revoked, cutoff, or retired.
     pub end_reason: Option<String>,
+    /// The credential incarnation the grant was made against.
     pub incarnation: u64,
+    /// The standing of the grant at the instant of the status read.
     pub status: GrantStatus,
 }
 
@@ -278,10 +313,15 @@ pub struct GrantSummary {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StoreStatus {
+    /// The custody route the store is bound to.
     pub route: Route,
+    /// The random id of the current envelope, which a rekey replaces and the keychain route names its key entry by.
     pub store: String,
+    /// Every enrolled credential, without its value.
     pub credentials: Vec<CredentialSummary>,
+    /// Every recorded grant, without its token or token hash.
     pub grants: Vec<GrantSummary>,
+    /// The number of entries in the audit log.
     pub audit_entries: usize,
 }
 
