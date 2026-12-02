@@ -207,6 +207,7 @@ fn enroll_shape_errors_are_caller_errors() {
         ("cache-key", VALUE_A, vec![read_scope(), read_scope()]),
         ("cache-key", "", vec![read_scope()]),
         ("cache-key", "two\nlines", vec![read_scope()]),
+        ("cache-key", "two\rlines", vec![read_scope()]),
         ("bad name", VALUE_A, vec![read_scope()]),
         ("-leading", VALUE_A, vec![read_scope()]),
         ("", VALUE_A, vec![read_scope()]),
@@ -226,6 +227,20 @@ fn enroll_shape_errors_are_caller_errors() {
     .unwrap_err();
     assert!(matches!(err, Error::Caller(_)), "{err}");
     assert!(!state.exists());
+}
+
+#[test]
+fn a_name_at_the_safe_name_bound_is_admitted() {
+    let dir = test_dir("name-bound");
+    let h = Harness::new();
+    let state = dir.join("state.json");
+    let name = "a".repeat(64);
+    deadbolt::enroll(&state, &h.creating(), &name, VALUE_A, &[read_scope()], T0).unwrap();
+    let receipt =
+        deadbolt::grant(&state, &h.open(), &name, &read_scope(), 60, None, T0).unwrap();
+    let value =
+        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 1).unwrap();
+    assert_eq!(value, VALUE_A);
 }
 
 #[test]
@@ -291,6 +306,20 @@ fn grant_ttl_bounds() {
     )
     .unwrap();
     assert_eq!(receipt.expires_at, T0 + 86_400);
+    let receipt =
+        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 1, None, T0).unwrap();
+    assert_eq!(receipt.expires_at, T0 + 1);
+}
+
+#[test]
+fn grant_at_the_epoch_instant_is_admitted() {
+    let dir = test_dir("instant-floor");
+    let h = Harness::new();
+    let state = dir.join("state.json");
+    deadbolt::enroll(&state, &h.creating(), "cache-key", VALUE_A, &[read_scope()], 0).unwrap();
+    let receipt =
+        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, 0).unwrap();
+    assert_eq!(receipt.expires_at, 60);
 }
 
 #[test]
@@ -693,6 +722,29 @@ fn permission_gate_refuses_every_operation_and_recovers() {
         assert!(matches!(err, Error::Permission(_)), "{err}");
     }
     assert_eq!(state_text(&state), before);
+    for mode in [0o640, 0o604] {
+        set_mode(&state, mode);
+        let attempts: Vec<Result<(), Error>> = vec![
+            deadbolt::enroll(&state, &h.open(), "other", VALUE_B, &[read_scope()], T0),
+            deadbolt::retire(&state, &h.open(), "cache-key", T0).map(|_| ()),
+            deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0)
+                .map(|_| ()),
+            deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0).map(|_| ()),
+            deadbolt::revoke(&state, &h.open(), &receipt.grant_id, T0),
+            deadbolt::cutoff(&state, &h.open(), "run-1", T0).map(|_| ()),
+            deadbolt::audit(&state, &h.open(), T0).map(|_| ()),
+        ];
+        for attempt in attempts {
+            let err = attempt.unwrap_err();
+            assert!(matches!(err, Error::Permission(_)), "{err}");
+        }
+        assert_eq!(state_text(&state), before);
+    }
+    set_mode(&state, 0o2600);
+    assert_eq!(
+        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 1).unwrap(),
+        VALUE_A
+    );
     set_mode(&state, 0o600);
     assert_eq!(
         deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 1).unwrap(),
@@ -852,6 +904,29 @@ fn corrupt_variants() -> Vec<(String, String)> {
     doc["grants"][0]["ended_at"] = serde_json::json!(T0 + 1);
     variants.push((
         "an ending in only one of its two fields".to_string(),
+        doc.to_string(),
+    ));
+    let mut doc = serde_json::from_str::<serde_json::Value>(&good).unwrap();
+    doc["grants"][0]["ended_at"] = serde_json::json!(T0 + 1);
+    doc["grants"][0]["end_reason"] = serde_json::json!("expired");
+    variants.push((
+        "an end reason no act stamps".to_string(),
+        doc.to_string(),
+    ));
+    let mut doc = serde_json::from_str::<serde_json::Value>(&good).unwrap();
+    doc["credentials"][0]["scopes"] = serde_json::json!([]);
+    variants.push((
+        "a credential standing with no scopes".to_string(),
+        doc.to_string(),
+    ));
+    let mut doc = serde_json::from_str::<serde_json::Value>(&good).unwrap();
+    let one_scope = doc["credentials"][0]["scopes"][0].clone();
+    doc["credentials"][0]["scopes"]
+        .as_array_mut()
+        .unwrap()
+        .push(one_scope);
+    variants.push((
+        "a credential carrying one scope twice".to_string(),
         doc.to_string(),
     ));
     let mut doc = serde_json::from_str::<serde_json::Value>(&good).unwrap();
@@ -1170,6 +1245,64 @@ fn cli_caller_errors_exit_2() {
         assert!(out.stderr.starts_with("error: "), "{args:?}");
         assert_eq!(out.stderr.lines().count(), 1, "{args:?}");
     }
+}
+
+#[test]
+fn cli_unknown_command_names_the_command_set() {
+    let dir = test_dir("cli-unknown-command");
+    let state = dir.join("state.json");
+    let state_arg = state.to_string_lossy().into_owned();
+    let out = run_cli(&["--state", &state_arg, "frobnicate"]);
+    assert_eq!(out.status, 2, "{} {}", out.stdout, out.stderr);
+    assert_eq!(
+        out.stderr,
+        "error: the command is not one of enroll, retire, rotate, replace, grant, redeem, revoke, cutoff, audit, status, rekey\n"
+    );
+}
+
+#[test]
+fn cli_missing_command_names_the_command_set() {
+    let dir = test_dir("cli-missing-command");
+    let state = dir.join("state.json");
+    let state_arg = state.to_string_lossy().into_owned();
+    let out = run_cli(&["--state", &state_arg, "--route", "passphrase"]);
+    assert_eq!(out.status, 2, "{} {}", out.stdout, out.stderr);
+    assert_eq!(
+        out.stderr,
+        "error: the command is not one of enroll, retire, rotate, replace, grant, redeem, revoke, cutoff, audit, status, rekey\n"
+    );
+}
+
+#[test]
+fn cli_call_short_of_the_state_shape_prints_the_usage_sentence() {
+    let out = run_cli(&["enroll", "--name", "cache-key"]);
+    assert_eq!(out.status, 2, "{} {}", out.stdout, out.stderr);
+    assert_eq!(
+        out.stderr,
+        "error: usage, deadbolt --state PATH with an optional --route keychain or passphrase and then one of enroll, retire, rotate, replace, grant, redeem, revoke, cutoff, audit, status, rekey\n"
+    );
+}
+
+#[test]
+fn cli_grant_refuses_a_scope_with_a_surplus_part() {
+    let dir = test_dir("cli-scope-surplus");
+    let state = dir.join("state.json");
+    let state_arg = state.to_string_lossy().into_owned();
+    cli_enroll_and_grant(&dir);
+    let out = run_cli_pp(&[
+        "--state",
+        &state_arg,
+        "grant",
+        "--credential",
+        "cache-key",
+        "--scope",
+        "bucket:read:extra",
+        "--ttl",
+        "600",
+    ]);
+    assert_eq!(out.status, 2, "{} {}", out.stdout, out.stderr);
+    assert!(out.stderr.starts_with("error: "), "{}", out.stderr);
+    assert_eq!(out.stderr.lines().count(), 1, "{}", out.stderr);
 }
 
 #[test]
@@ -3676,6 +3809,62 @@ mod audit_r5_dka23 {
         }
     }
 
+    // Portability adaptation builds invalid UTF-8 bytes on Unix and an
+    // unpaired UTF-16 surrogate on Windows so both OS string forms are pinned.
+    #[cfg(unix)]
+    fn non_unicode_argument() -> std::ffi::OsString {
+        use std::os::unix::ffi::OsStringExt;
+        std::ffi::OsString::from_vec(b"\xff\xfe".to_vec())
+    }
+
+    #[cfg(windows)]
+    fn non_unicode_argument() -> std::ffi::OsString {
+        use std::os::windows::ffi::OsStringExt;
+        std::ffi::OsString::from_wide(&[0xD800])
+    }
+
+    fn run_scanner_with_non_unicode_argument_on_full_stderr() -> CliOutput {
+        let output = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+            .arg(non_unicode_argument())
+            .stdout(Stdio::piped())
+            .stderr(full_stream())
+            .output()
+            .unwrap();
+        CliOutput {
+            status: output.status.code().unwrap_or(-1),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        }
+    }
+
+    fn run_scanner_with_full_stderr(root: &Path) -> CliOutput {
+        let output = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+            .arg(root)
+            .stdout(Stdio::piped())
+            .stderr(full_stream())
+            .output()
+            .unwrap();
+        CliOutput {
+            status: output.status.code().unwrap_or(-1),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        }
+    }
+
+    fn run_scanner_with_both_streams_full(root: &Path) -> CliOutput {
+        let output = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+            .arg(root)
+            .stdout(full_stream())
+            .stderr(full_stream())
+            .output()
+            .unwrap();
+        CliOutput {
+            status: output.status.code().unwrap_or(-1),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        }
+    }
+
     #[test]
     fn a_successful_act_whose_report_cannot_be_written_exits_2() {
         let dir = test_dir("full-stdout");
@@ -3794,6 +3983,46 @@ mod audit_r5_dka23 {
         // and the exit code still stands at 2, where the bare print
         // panicked on the failed write and exited 101 before the fix.
         let out = run_scanner_with_surplus_on_full_stderr(&dir);
+        assert_eq!(out.status, 2);
+        assert!(out.stdout.is_empty());
+    }
+
+    #[test]
+    fn the_scanners_unicode_refusal_keeps_its_exit_when_standard_error_refuses() {
+        // The not valid Unicode refusal at exit 2. With standard error
+        // standing on /dev/full the refusal line cannot be written,
+        // and the exit code still stands at 2, where a bare print
+        // panicked on the failed write and exited 101 before the fix.
+        let out = run_scanner_with_non_unicode_argument_on_full_stderr();
+        assert_eq!(out.status, 2);
+        assert!(out.stdout.is_empty());
+    }
+
+    #[test]
+    fn the_scanners_missing_root_refusal_keeps_its_exit_when_standard_error_refuses() {
+        let dir = test_dir("scanner-missing-root-full-stderr");
+        let missing = dir.join("no-such-tree");
+        // The scan refusal at exit 2 for a root that does not stand.
+        // With standard error standing on /dev/full the refusal line
+        // cannot be written, and the exit code still stands at 2,
+        // where a bare print panicked on the failed write and exited
+        // 101 before the fix.
+        let out = run_scanner_with_full_stderr(&missing);
+        assert_eq!(out.status, 2);
+        assert!(out.stdout.is_empty());
+    }
+
+    #[test]
+    fn the_scanners_report_refusal_keeps_its_exit_when_standard_error_refuses() {
+        let dir = test_dir("scanner-report-full-stderr");
+        std::fs::write(dir.join("clean.md"), "clean").unwrap();
+        // The report write refusal at exit 2 over a clean tree, with
+        // both streams standing on /dev/full so the report cannot be
+        // written and the scan error line that answers the failure
+        // cannot be written either. The exit code still stands at 2,
+        // where a bare print of either line panicked on the failed
+        // write and exited 101 before the fix.
+        let out = run_scanner_with_both_streams_full(&dir);
         assert_eq!(out.status, 2);
         assert!(out.stdout.is_empty());
     }
@@ -5553,8 +5782,10 @@ mod dk28_status_rekey_and_cli {
             let out = Command::new(exe).arg(flag).output().unwrap();
             assert_eq!(out.status.code(), Some(0), "flag {flag}");
             let text = String::from_utf8(out.stdout).unwrap();
-            assert!(text.starts_with("usage, deadbolt --state PATH"), "{text}");
-            assert!(text.contains("status, rekey"), "{text}");
+            assert_eq!(
+                text,
+                "usage, deadbolt --state PATH with an optional --route keychain or passphrase and then one of enroll, retire, rotate, replace, grant, redeem, revoke, cutoff, audit, status, rekey\n"
+            );
             assert!(out.stderr.is_empty());
         }
         for flag in ["-V", "--version"] {
