@@ -228,9 +228,11 @@ fn readme_install_avoids_third_party_bare_crate_and_links_guides() {
     assert_clean_prose(&readme_path, &readme);
     assert_sanitized(&readme_path, &readme);
 
+    // Mechanical consequence of the v0.2.1 patch cut superseding DK-30's v0.2.0 tag and release figures.
     for required in [
-        "cargo install --git https://github.com/david-engelmann/deadbolt.git --tag v0.2.0 --bin deadbolt",
-        "https://github.com/david-engelmann/deadbolt/releases/tag/v0.2.0",
+        "[![Release v0.2.1](https://img.shields.io/github/v/release/david-engelmann/deadbolt)](https://github.com/david-engelmann/deadbolt/releases/tag/v0.2.1)",
+        "[the v0.2.1 GitHub Release](https://github.com/david-engelmann/deadbolt/releases/tag/v0.2.1)",
+        "cargo install --git https://github.com/david-engelmann/deadbolt.git --tag v0.2.1 --bin deadbolt",
         "cargo install --path . --bin deadbolt",
         "[docs/GUIDE.md](docs/GUIDE.md)",
         "[examples/quickstart.rs](examples/quickstart.rs)",
@@ -241,6 +243,10 @@ fn readme_install_avoids_third_party_bare_crate_and_links_guides() {
     assert!(
         !readme.contains("cargo install deadbolt"),
         "README.md must not instruct bare cargo install deadbolt"
+    );
+    assert!(
+        !readme.contains("releases/tag/v0.2.0") && !readme.contains("--tag v0.2.0"),
+        "README.md must not retain stale v0.2.0 release or tag links"
     );
 }
 
@@ -335,6 +341,7 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
     let hero_svg =
         std::fs::read_to_string(repo_root().join("docs/assets/hero.svg")).expect("hero.svg");
     assert!(!hero_svg.contains("state hash"));
+    assert!(hero_svg.contains(">v0.2.1</text>") && !hero_svg.contains("v0.2.0"));
     let arch_svg = std::fs::read_to_string(repo_root().join("docs/assets/architecture.svg"))
         .expect("architecture.svg");
     assert!(arch_svg.contains("header (payload, route, store, opt kdf) AAD"));
@@ -651,7 +658,12 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
     for (rel, markers) in [
         (
             ".github/ISSUE_TEMPLATE/bug_report.yml",
-            &["name: Bug report", "SECURITY.md", "deadbolt --version"][..],
+            &[
+                "name: Bug report",
+                "SECURITY.md",
+                "deadbolt --version",
+                "placeholder: \"deadbolt 0.2.1\"",
+            ][..],
         ),
         (
             ".github/ISSUE_TEMPLATE/feature_request.yml",

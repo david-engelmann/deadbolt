@@ -2,6 +2,13 @@
 
 All notable changes to deadbolt are recorded in this file.
 
+## 0.2.1 on 2026-12-02
+
+- Operator guide at `docs/GUIDE.md`, runnable Rust and Python quickstarters (`examples/quickstart.rs` and `examples/broker_walkthrough.py`), visual SVG hero and architecture diagrams, `CONTRIBUTING.md`, GitHub issue forms, and crate-level rustdoc and README first-run and scope documentation landed under `DK-30` and `DK-31`.
+- Hardened `Broker::audit` instant validation, raw operating-system byte handling on passphrase custody, value-file read error classification, named command-line option diagnostics, leading-plus `grant --ttl` parsing, distinct `DerivationError` variants, streaming envelope probing, and the `DK-A38` live keychain scope amendment.
+- Extended the README `Status` closing statement through `DK-31`, restated the keychain verification sentence in full, and drained twenty three queued perfection findings across `setup`, `deadbolt`, and `envelope`.
+- Moved every living version seat to `0.2.1` under the `CONTRACT.md` version parity patch note.
+
 ## 0.2.0 on 2026-11-26
 
 - Non-secret `status` operation (`StoreStatus`, `CredentialSummary`, `GrantSummary`, `GrantStatus`) added across library and command line without modifying sealed stores or exposing credential values, grant tokens, or token hashes under `DK-28`.

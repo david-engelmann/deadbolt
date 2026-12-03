@@ -868,10 +868,11 @@ fn job_sections(workflow_text: &str) -> Vec<(String, String)> {
 
 #[test]
 fn dk29_release_packaging_metadata_and_version_parity() {
-    assert_eq!(env!("CARGO_PKG_VERSION"), "0.2.0");
+    // Mechanical consequence of the v0.2.1 patch cut superseding DK-29's 0.2.0 figure.
+    assert_eq!(env!("CARGO_PKG_VERSION"), "0.2.1");
     let cargo_toml = read("Cargo.toml");
     for required in [
-        "version = \"0.2.0\"",
+        "version = \"0.2.1\"",
         "rust-version = \"1.91\"",
         "default-run = \"deadbolt\"",
         "readme = \"README.md\"",
@@ -893,9 +894,17 @@ fn dk29_release_packaging_metadata_and_version_parity() {
         .output()
         .unwrap();
     assert_eq!(ver_out.status.code(), Some(0));
-    assert_eq!(String::from_utf8_lossy(&ver_out.stdout), "deadbolt 0.2.0\n");
+    assert_eq!(String::from_utf8_lossy(&ver_out.stdout), "deadbolt 0.2.1\n");
+
+    let cargo_lock = read("Cargo.lock");
+    assert!(cargo_lock.contains("name = \"deadbolt\"\nversion = \"0.2.1\""));
+    assert!(!cargo_lock.contains("name = \"deadbolt\"\nversion = \"0.2.0\""));
+
+    let contract = read("CONTRACT.md");
+    assert!(contract.contains("## Release version parity v0.2.1 patch note"));
 
     let changelog = read("CHANGELOG.md");
+    assert!(changelog.contains("## 0.2.1"));
     assert!(changelog.contains("## 0.2.0"));
     assert!(changelog.contains("## 0.1.0"));
     let security = read("SECURITY.md");

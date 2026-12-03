@@ -12,7 +12,7 @@ body:
     attributes:
       label: "Deadbolt version or commit SHA"
       description: Output of `deadbolt --version` or the exact git commit SHA
-      placeholder: "deadbolt 0.2.0"
+      placeholder: "deadbolt 0.2.1"
     validations:
       required: true
   - type: input
