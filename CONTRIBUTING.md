@@ -26,7 +26,7 @@ Every pull request must pass the full local gate with zero warnings before revie
 
 ```sh
 cargo test --locked
-cargo run --locked --bin codepoint_scan -- .
+cargo run --locked -p codepoint_scan -- .
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps

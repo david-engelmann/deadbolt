@@ -12,7 +12,7 @@ body:
     attributes:
       label: "Nightlatch version or commit SHA"
       description: Output of `nightlatch --version` or the exact git commit SHA
-      placeholder: "nightlatch 0.2.1"
+      placeholder: "nightlatch 0.3.0"
     validations:
       required: true
   - type: input

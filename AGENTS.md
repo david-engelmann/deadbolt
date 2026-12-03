@@ -58,4 +58,4 @@ The contract for this repo lives in CONTRACT.md and it defines the obligations t
 
 Ironpost guards the calls, nightlatch guards the credentials the calls ask for. Nightlatch is the guard for credentials, and its subject is how credentials are held and released to calls that have been admitted. The broker core landed in Round 1 slice 1, and the encryption slice landed in Round 2 under obligations DK-15 to DK-24.
 
-The full contract stood as the first build act of this repo, landing with Round 1 slice 1, and the encryption amendment of Round 2 stands in the same file.
+The full contract stood as the first build act of this repo, landing with Round 1 slice 1, and the encryption amendment of Round 2 stands in the same file. Obligations DK-1 to DK-32 in CONTRACT.md state the broker, custody, envelope encryption, status, rekey, and v0.3.0 packaging rules.
