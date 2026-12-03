@@ -169,23 +169,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "deadbolt"
-version = "0.2.1"
-dependencies = [
- "argon2",
- "chacha20poly1305",
- "deadbolt",
- "fs2",
- "getrandom 0.3.4",
- "keyring",
- "rpassword",
- "serde",
- "serde_json",
- "sha2",
- "zeroize",
-]
-
-[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -295,6 +278,23 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "nightlatch"
+version = "0.2.1"
+dependencies = [
+ "argon2",
+ "chacha20poly1305",
+ "fs2",
+ "getrandom 0.3.4",
+ "keyring",
+ "nightlatch",
+ "rpassword",
+ "serde",
+ "serde_json",
+ "sha2",
+ "zeroize",
+]
 
 [[package]]
 name = "opaque-debug"

@@ -1,5 +1,5 @@
 name: Feature or contract proposal
-description: Propose a standalone broker capability, custody enhancement, or contract amendment for deadbolt
+description: Propose a standalone broker capability, custody enhancement, or contract amendment for nightlatch
 title: "[proposal] "
 labels: ["enhancement"]
 body:
@@ -11,7 +11,7 @@ body:
     id: problem
     attributes:
       label: Operational problem or use case
-      description: Describe the concrete host or agent workflow this change enables while keeping `deadbolt` standalone
+      description: Describe the concrete host or agent workflow this change enables while keeping `nightlatch` standalone
     validations:
       required: true
   - type: textarea

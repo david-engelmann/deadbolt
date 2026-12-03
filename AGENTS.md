@@ -54,8 +54,8 @@ Verify claims from the thing itself. A result is read from the file on disk, the
 
 ## Repo annex
 
-The contract for this repo lives in CONTRACT.md and it defines the obligations this repo must meet. Read CONTRACT.md and the README before changing anything in deadbolt.
+The contract for this repo lives in CONTRACT.md and it defines the obligations this repo must meet. Read CONTRACT.md and the README before changing anything in nightlatch.
 
-Portcullis guards the calls, deadbolt guards the credentials the calls ask for. Deadbolt is the guard for credentials, and its subject is how credentials are held and released to calls that have been admitted. The broker core landed in Round 1 slice 1, and the encryption slice landed in Round 2 under obligations DK-15 to DK-24.
+Ironpost guards the calls, nightlatch guards the credentials the calls ask for. Nightlatch is the guard for credentials, and its subject is how credentials are held and released to calls that have been admitted. The broker core landed in Round 1 slice 1, and the encryption slice landed in Round 2 under obligations DK-15 to DK-24.
 
 The full contract stood as the first build act of this repo, landing with Round 1 slice 1, and the encryption amendment of Round 2 stands in the same file.

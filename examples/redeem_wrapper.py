@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Redeem a deadbolt grant token and inject the secret into one child command.
+"""Redeem a nightlatch grant token and inject the secret into one child command.
 
 This standalone helper uses only the Python standard library. It calls the
-deadbolt binary to redeem a grant token for a named scope, strips
-DEADBOLT_TOKEN, DEADBOLT_PASSPHRASE, and DEADBOLT_NEW_PASSPHRASE from the child
+nightlatch binary to redeem a grant token for a named scope, strips
+NIGHTLATCH_TOKEN, NIGHTLATCH_PASSPHRASE, and NIGHTLATCH_NEW_PASSPHRASE from the child
 environment, injects the redeemed secret under the requested environment
 variable name, and executes the child command without ever printing the secret
 value.
@@ -20,9 +20,9 @@ import sys
 ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
 RESERVED_ENV_NAMES = frozenset(
     {
-        "DEADBOLT_TOKEN",
-        "DEADBOLT_PASSPHRASE",
-        "DEADBOLT_NEW_PASSPHRASE",
+        "NIGHTLATCH_TOKEN",
+        "NIGHTLATCH_PASSPHRASE",
+        "NIGHTLATCH_NEW_PASSPHRASE",
     }
 )
 
@@ -39,9 +39,9 @@ def parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
     parser = argparse.ArgumentParser(
         prog="redeem_wrapper.py",
         add_help=True,
-        description="Redeem a deadbolt grant token into one child environment variable.",
+        description="Redeem a nightlatch grant token into one child environment variable.",
     )
-    parser.add_argument("--state", required=True, help="Path to the deadbolt store")
+    parser.add_argument("--state", required=True, help="Path to the nightlatch store")
     parser.add_argument(
         "--scope", required=True, help="Scope in resource and action colon form"
     )
@@ -53,12 +53,12 @@ def parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
     parser.add_argument(
         "--token",
         default=None,
-        help="Grant token (defaults to DEADBOLT_TOKEN environment variable)",
+        help="Grant token (defaults to NIGHTLATCH_TOKEN environment variable)",
     )
     parser.add_argument(
-        "--deadbolt-bin",
-        default="deadbolt",
-        help="Path or name of the deadbolt binary",
+        "--nightlatch-bin",
+        default="nightlatch",
+        help="Path or name of the nightlatch binary",
     )
     ns = parser.parse_args(head)
 
@@ -82,17 +82,17 @@ def main(argv: list[str] | None = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     ns, child_cmd = parse_args(raw_argv)
 
-    token = ns.token if ns.token is not None else os.environ.get("DEADBOLT_TOKEN")
+    token = ns.token if ns.token is not None else os.environ.get("NIGHTLATCH_TOKEN")
     if not token:
         sys.stderr.write(
-            "error: supply --token or set DEADBOLT_TOKEN in the environment\n"
+            "error: supply --token or set NIGHTLATCH_TOKEN in the environment\n"
         )
         return 2
 
     try:
         redeem = subprocess.run(
             [
-                ns.deadbolt_bin,
+                ns.nightlatch_bin,
                 "--state",
                 ns.state,
                 "redeem",
@@ -108,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     except OSError as exc:
         sys.stderr.write(
-            f"error: failed to execute deadbolt binary {ns.deadbolt_bin}, {exc}\n"
+            f"error: failed to execute nightlatch binary {ns.nightlatch_bin}, {exc}\n"
         )
         return 2
 

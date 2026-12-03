@@ -1,8 +1,8 @@
-//! The deadbolt broker core.
+//! The nightlatch broker core.
 //!
 //! One state file holds credentials, grants, and the audit trail as a
-//! single JSON document in the deadbolt-state/1 format, sealed inside
-//! the deadbolt-envelope/1 envelope of the envelope module under a
+//! single JSON document in the nightlatch-state/1 format, sealed inside
+//! the nightlatch-envelope/1 envelope of the envelope module under a
 //! key the custody module holds. Every change is published by atomic
 //! rename under one exclusive advisory lock, and on Unix the state
 //! file mode is gated on every open. The obligations this code
@@ -32,7 +32,7 @@ use zeroize::Zeroize;
 pub use zeroize::Zeroizing;
 
 /// The format name the state document carries, DK-2.
-pub const FORMAT: &str = "deadbolt-state/1";
+pub const FORMAT: &str = "nightlatch-state/1";
 /// The shortest time to live in seconds a grant may carry, DK-12.
 pub const TTL_MIN: u64 = 1;
 /// The longest time to live in seconds a grant may carry, DK-12.
@@ -441,7 +441,7 @@ impl State {
 /// field invariants are checked here on every read.
 fn parse_state(text: &str) -> Result<State, Error> {
     let state: State = serde_json::from_str(text).map_err(|_| {
-        Error::Corrupt("the state file does not parse as the deadbolt-state/1 format".to_string())
+        Error::Corrupt("the state file does not parse as the nightlatch-state/1 format".to_string())
     })?;
     if state.format != FORMAT {
         return Err(Error::Corrupt(

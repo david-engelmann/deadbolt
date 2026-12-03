@@ -55,7 +55,7 @@ pub const ARGON2_TIME_MIN: u32 = 1;
 pub const ARGON2_TIME_MAX: u32 = 6;
 
 /// The service name every keychain entry for this crate is stored under.
-pub const KEYCHAIN_SERVICE: &str = "deadbolt";
+pub const KEYCHAIN_SERVICE: &str = "nightlatch";
 
 /// A store unlock key, held in memory that zeroes when it drops.
 ///

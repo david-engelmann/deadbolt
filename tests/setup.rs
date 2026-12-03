@@ -25,8 +25,10 @@ fn read(name: &str) -> String {
 }
 
 fn temp_dir(tag: &str) -> PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("deadbolt-setup-test-{}-{tag}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "nightlatch-setup-test-{}-{tag}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -45,11 +47,11 @@ fn license_starts_with_mit_heading() {
 }
 
 #[test]
-fn agents_has_marker_and_deadbolt_annex_below_it() {
+fn agents_has_marker_and_nightlatch_annex_below_it() {
     let text = read("AGENTS.md");
     assert!(text.contains(MARKER));
     let annex = text.split(MARKER).nth(1).unwrap();
-    assert!(annex.contains("deadbolt"));
+    assert!(annex.contains("nightlatch"));
     assert!(annex.contains("CONTRACT.md"));
     assert!(annex.contains("guards the credentials"));
 }
@@ -616,7 +618,7 @@ fn portability_workflow_runs_the_local_gate_commands() {
 #[test]
 fn portability_workflow_arms_the_live_secret_service_round_trip() {
     let port_text = read(".github/workflows/portability.yml");
-    assert!(port_text.contains("DEADBOLT_LIVE_KEYCHAIN_TEST: \"1\""));
+    assert!(port_text.contains("NIGHTLATCH_LIVE_KEYCHAIN_TEST: \"1\""));
     assert!(port_text.contains("dbus-run-session"));
     assert!(port_text.contains("gnome-keyring-daemon --unlock"));
     assert!(port_text.contains(
@@ -626,7 +628,7 @@ fn portability_workflow_arms_the_live_secret_service_round_trip() {
     assert!(
         custody_text.contains("fn platform_custody_round_trips_against_a_live_service_when_armed")
     );
-    assert!(custody_text.contains("DEADBOLT_LIVE_KEYCHAIN_TEST"));
+    assert!(custody_text.contains("NIGHTLATCH_LIVE_KEYCHAIN_TEST"));
 }
 
 #[test]
@@ -874,13 +876,13 @@ fn dk29_release_packaging_metadata_and_version_parity() {
     for required in [
         "version = \"0.2.1\"",
         "rust-version = \"1.91\"",
-        "default-run = \"deadbolt\"",
+        "default-run = \"nightlatch\"",
         "readme = \"README.md\"",
-        "repository = \"https://github.com/david-engelmann/deadbolt\"",
-        "homepage = \"https://github.com/david-engelmann/deadbolt\"",
-        // Recorded correction: bare deadbolt on crates.io belongs to another project,
+        "repository = \"https://github.com/david-engelmann/nightlatch\"",
+        "homepage = \"https://github.com/david-engelmann/nightlatch\"",
+        // Recorded correction: bare nightlatch on crates.io belongs to another project,
         // so Cargo.toml points documentation at this repository.
-        "documentation = \"https://github.com/david-engelmann/deadbolt\"",
+        "documentation = \"https://github.com/david-engelmann/nightlatch\"",
         "keywords = [",
         "categories = [",
         "exclude = [\".github/**\"]",
@@ -889,16 +891,19 @@ fn dk29_release_packaging_metadata_and_version_parity() {
     }
     assert!(!root().join("bindings").exists());
 
-    let ver_out = Command::new(env!("CARGO_BIN_EXE_deadbolt"))
+    let ver_out = Command::new(env!("CARGO_BIN_EXE_nightlatch"))
         .arg("--version")
         .output()
         .unwrap();
     assert_eq!(ver_out.status.code(), Some(0));
-    assert_eq!(String::from_utf8_lossy(&ver_out.stdout), "deadbolt 0.2.1\n");
+    assert_eq!(
+        String::from_utf8_lossy(&ver_out.stdout),
+        "nightlatch 0.2.1\n"
+    );
 
     let cargo_lock = read("Cargo.lock");
-    assert!(cargo_lock.contains("name = \"deadbolt\"\nversion = \"0.2.1\""));
-    assert!(!cargo_lock.contains("name = \"deadbolt\"\nversion = \"0.2.0\""));
+    assert!(cargo_lock.contains("name = \"nightlatch\"\nversion = \"0.2.1\""));
+    assert!(!cargo_lock.contains("name = \"nightlatch\"\nversion = \"0.2.0\""));
 
     let contract = read("CONTRACT.md");
     assert!(contract.contains("## Release version parity v0.2.1 patch note"));

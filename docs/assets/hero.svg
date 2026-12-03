@@ -23,7 +23,7 @@
   <rect x="48" y="48" width="52" height="52" rx="13" fill="#0b2920" stroke="#10b981" stroke-width="1.5"/>
   <rect x="63" y="72" width="22" height="17" rx="4" fill="none" stroke="#10b981" stroke-width="2.5"/>
   <path d="M 68 72 L 68 65 A 6 6 0 0 1 80 65 L 80 72" fill="none" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round"/>
-  <text x="116" y="85" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="38" font-weight="800" fill="#f8fafc" letter-spacing="-0.8">deadbolt</text>
+  <text x="116" y="85" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="38" font-weight="800" fill="#f8fafc" letter-spacing="-0.8">nightlatch</text>
   <rect x="292" y="60" width="66" height="24" rx="12" fill="#0b2920" stroke="#10b981" stroke-width="1"/>
   <text x="325" y="76" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="700" fill="#6ee7b7">v0.2.1</text>
 
@@ -53,11 +53,11 @@
   <text x="672" y="124" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12.5" fill="#e2e8f0">Holds zero raw API keys and sees only grant_id or run_id</text>
 
   <rect x="654" y="158" width="492" height="74" rx="10" fill="#0d261f" stroke="#10b981" stroke-width="1.2"/>
-  <text x="672" y="182" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="700" fill="#6ee7b7">deadbolt-envelope/1 Store (Unix 0600)</text>
+  <text x="672" y="182" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="700" fill="#6ee7b7">nightlatch-envelope/1 Store (Unix 0600)</text>
   <text x="672" y="204" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="11.5" fill="#cbd5e1">24B random nonce + header AAD | SHA-256(token) only</text>
   <text x="672" y="221" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="11" fill="#fbbf24">Keychain (macOS / Win / Secret Service) or Argon2id 64MiB</text>
 
   <rect x="654" y="246" width="492" height="66" rx="10" fill="#0f1e36" stroke="#38bdf8" stroke-width="1.2"/>
   <text x="672" y="270" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="700" fill="#7dd3fc">redeem_wrapper.py -&gt; Approved Tool Child</text>
-  <text x="672" y="294" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12.5" fill="#e2e8f0">Injects target env var once and strips DEADBOLT_* vars</text>
+  <text x="672" y="294" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12.5" fill="#e2e8f0">Injects target env var once and strips NIGHTLATCH_* vars</text>
 </svg>

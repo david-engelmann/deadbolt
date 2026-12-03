@@ -6,12 +6,12 @@
 //! hosts where no keychain service answers, landing in the failure
 //! outcome DK-24 names for the default gate, and in
 //! platform_custody_round_trips_against_a_live_service_when_armed
-//! when DEADBOLT_LIVE_KEYCHAIN_TEST arms the live round trip inside
+//! when NIGHTLATCH_LIVE_KEYCHAIN_TEST arms the live round trip inside
 //! an ephemeral keychain session.
 
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-use deadbolt::custody::platform_custody;
-use deadbolt::custody::{
+use nightlatch::custody::platform_custody;
+use nightlatch::custody::{
     derive_key, derive_key_with_params, store_key_from_secret, CustodyLoad, FixtureCustody,
     KeyCustody, PassphraseCustody, StoreKey,
 };
@@ -251,28 +251,34 @@ fn secret_conversion_refuses_a_wrong_length_and_still_zeroes() {
 #[test]
 fn derive_key_with_params_refuses_zero_memory() {
     let err = derive_key_with_params(PROBE_PASSPHRASE, &random_salt(), 0, 3).unwrap_err();
-    assert_eq!(err, deadbolt::custody::DerivationError::InvalidParameters);
+    assert_eq!(err, nightlatch::custody::DerivationError::InvalidParameters);
     assert!(err.to_string().contains("parameters"), "{err}");
 }
 
 #[test]
 fn derive_key_with_params_refuses_zero_time() {
     let err = derive_key_with_params(PROBE_PASSPHRASE, &random_salt(), 8_192, 0).unwrap_err();
-    assert_eq!(err, deadbolt::custody::DerivationError::InvalidParameters);
+    assert_eq!(err, nightlatch::custody::DerivationError::InvalidParameters);
     assert!(err.to_string().contains("parameters"), "{err}");
 }
 
 #[test]
 fn unlock_derivation_error_separates_parameter_corruption_from_runtime_io_failure() {
-    match deadbolt::unlock_derivation_error(deadbolt::custody::DerivationError::InvalidParameters) {
-        deadbolt::Error::Corrupt(msg) => assert_eq!(
+    match nightlatch::unlock_derivation_error(
+        nightlatch::custody::DerivationError::InvalidParameters,
+    ) {
+        nightlatch::Error::Corrupt(msg) => assert_eq!(
             msg,
             "the envelope header records KDF parameters the derivation refuses"
         ),
         other => panic!("expected Corrupt for InvalidParameters, got {other:?}"),
     }
-    match deadbolt::unlock_derivation_error(deadbolt::custody::DerivationError::DerivationFailed) {
-        deadbolt::Error::Io(io_err) => assert_eq!(io_err.to_string(), "the key derivation failed"),
+    match nightlatch::unlock_derivation_error(
+        nightlatch::custody::DerivationError::DerivationFailed,
+    ) {
+        nightlatch::Error::Io(io_err) => {
+            assert_eq!(io_err.to_string(), "the key derivation failed")
+        }
         other => panic!("expected Io for DerivationFailed, got {other:?}"),
     }
 }
@@ -289,7 +295,7 @@ fn derive_key_derives_at_the_pinned_parameters() {
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 #[test]
 fn platform_custody_round_trips_against_a_live_service_when_armed() {
-    if std::env::var_os("DEADBOLT_LIVE_KEYCHAIN_TEST").is_none() {
+    if std::env::var_os("NIGHTLATCH_LIVE_KEYCHAIN_TEST").is_none() {
         return;
     }
     let custody = platform_custody();
@@ -338,8 +344,8 @@ mod audit_r12_dka38 {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
 
-    use deadbolt::custody::{CustodyError, CustodyLoad, FixtureCustody, KeyCustody, StoreKey};
-    use deadbolt::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
+    use nightlatch::custody::{CustodyError, CustodyLoad, FixtureCustody, KeyCustody, StoreKey};
+    use nightlatch::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
 
     const VALUE: &str = "SYNTHETIC-TEST-VALUE-quiet-foxglove-7341";
     const PASSPHRASE: &str = "SYNTHETIC-TEST-VALUE-copper-lantern-9911";
@@ -356,7 +362,7 @@ mod audit_r12_dka38 {
     fn test_dir(tag: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!(
-            "deadbolt-audit-r12-dka38-{tag}-{}-{n}",
+            "nightlatch-audit-r12-dka38-{tag}-{}-{n}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -443,7 +449,7 @@ mod audit_r12_dka38 {
             custody,
             passphrase: &supply,
         };
-        deadbolt::enroll(&state, &creating, "cache-key", VALUE, &[read_scope()], T0).unwrap();
+        nightlatch::enroll(&state, &creating, "cache-key", VALUE, &[read_scope()], T0).unwrap();
         state
     }
 
@@ -460,7 +466,7 @@ mod audit_r12_dka38 {
             custody: &custody,
             passphrase: &supply,
         };
-        let err = deadbolt::audit(&state, &open, T0).unwrap_err();
+        let err = nightlatch::audit(&state, &open, T0).unwrap_err();
         assert!(matches!(err, Error::Refusal(_)), "{err}");
         assert_eq!(format!("{err}"), LOCKED_MALFORMED);
         assert_eq!(std::fs::read_to_string(&state).unwrap(), before);
@@ -478,14 +484,14 @@ mod audit_r12_dka38 {
             passphrase: &supply,
         };
         custody.answer(Load::ServiceDown);
-        let err = deadbolt::audit(&state, &open, T0).unwrap_err();
+        let err = nightlatch::audit(&state, &open, T0).unwrap_err();
         assert!(matches!(err, Error::Refusal(_)), "{err}");
         assert_eq!(format!("{err}"), LOCKED_NO_SERVICE);
         custody.answer(Load::Absent);
-        let err = deadbolt::audit(&state, &open, T0).unwrap_err();
+        let err = nightlatch::audit(&state, &open, T0).unwrap_err();
         assert!(matches!(err, Error::Refusal(_)), "{err}");
         assert_eq!(format!("{err}"), LOCKED_NO_ENTRY);
         custody.answer(Load::Fixture);
-        assert_eq!(deadbolt::audit(&state, &open, T0).unwrap().len(), 1);
+        assert_eq!(nightlatch::audit(&state, &open, T0).unwrap().len(), 1);
     }
 }

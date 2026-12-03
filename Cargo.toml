@@ -1,26 +1,26 @@
 [package]
-name = "deadbolt"
+name = "nightlatch"
 version = "0.2.1"
 edition = "2021"
 rust-version = "1.91"
-default-run = "deadbolt"
+default-run = "nightlatch"
 description = "A secrets broker for agents, where a credential is enrolled once and tools redeem scoped, expiring capability tokens so the real key never touches the agent process, with the store encrypted on disk under a key the operating system keychain holds and a passphrase route an operator names when a store is created on a machine where no keychain service answers."
 license = "MIT"
 readme = "README.md"
-repository = "https://github.com/david-engelmann/deadbolt"
-homepage = "https://github.com/david-engelmann/deadbolt"
-documentation = "https://github.com/david-engelmann/deadbolt"
+repository = "https://github.com/david-engelmann/nightlatch"
+homepage = "https://github.com/david-engelmann/nightlatch"
+documentation = "https://github.com/david-engelmann/nightlatch"
 keywords = ["secrets", "credentials", "keychain", "capability", "security"]
 categories = ["command-line-utilities", "cryptography"]
 exclude = [".github/**"]
 
 [lib]
-name = "deadbolt"
+name = "nightlatch"
 path = "src/lib.rs"
 
 [[bin]]
-name = "deadbolt"
-path = "src/bin/deadbolt.rs"
+name = "nightlatch"
+path = "src/bin/nightlatch.rs"
 
 [[bin]]
 name = "codepoint_scan"
@@ -50,5 +50,5 @@ keyring = { version = "3", features = ["windows-native"] }
 keyring = { version = "3", features = ["sync-secret-service"] }
 
 [dev-dependencies]
-deadbolt = { path = ".", features = ["custody-fixture"] }
+nightlatch = { path = ".", features = ["custody-fixture"] }
 chacha20poly1305 = "0.10"
