@@ -193,10 +193,10 @@ fn lib_doc_contract_and_guide_satisfy_dk30() {
     let guide = std::fs::read_to_string(&guide_path).expect("docs/GUIDE.md exists");
     assert_clean_prose(&guide_path, &guide);
     assert_sanitized(&guide_path, &guide);
-    assert!(!guide.contains("cargo install deadbolt"));
+    assert!(!guide.contains("cargo install nightlatch"));
 
     for needle in [
-        "deadbolt-envelope/1",
+        "nightlatch-envelope/1",
         "XChaCha20-Poly1305",
         "0600",
         "Argon2id",
@@ -213,7 +213,7 @@ fn lib_doc_contract_and_guide_satisfy_dk30() {
         "rekey",
         "examples/quickstart.rs",
         "examples/broker_walkthrough.py",
-        "portcullis",
+        "ironpost",
         "arvin",
         "mayfly",
     ] {
@@ -230,10 +230,10 @@ fn readme_install_avoids_third_party_bare_crate_and_links_guides() {
 
     // Mechanical consequence of the v0.2.1 patch cut superseding DK-30's v0.2.0 tag and release figures.
     for required in [
-        "[![Release v0.2.1](https://img.shields.io/github/v/release/david-engelmann/deadbolt)](https://github.com/david-engelmann/deadbolt/releases/tag/v0.2.1)",
-        "[the v0.2.1 GitHub Release](https://github.com/david-engelmann/deadbolt/releases/tag/v0.2.1)",
-        "cargo install --git https://github.com/david-engelmann/deadbolt.git --tag v0.2.1 --bin deadbolt",
-        "cargo install --path . --bin deadbolt",
+        "[![Release v0.2.1](https://img.shields.io/github/v/release/david-engelmann/nightlatch)](https://github.com/david-engelmann/nightlatch/releases/tag/v0.2.1)",
+        "[the v0.2.1 GitHub Release](https://github.com/david-engelmann/nightlatch/releases/tag/v0.2.1)",
+        "cargo install --git https://github.com/david-engelmann/nightlatch.git --tag v0.2.1 --bin nightlatch",
+        "cargo install --path . --bin nightlatch",
         "[docs/GUIDE.md](docs/GUIDE.md)",
         "[examples/quickstart.rs](examples/quickstart.rs)",
         "[examples/broker_walkthrough.py](examples/broker_walkthrough.py)",
@@ -241,8 +241,8 @@ fn readme_install_avoids_third_party_bare_crate_and_links_guides() {
         assert!(readme.contains(required), "README.md missing {required:?}");
     }
     assert!(
-        !readme.contains("cargo install deadbolt"),
-        "README.md must not instruct bare cargo install deadbolt"
+        !readme.contains("cargo install nightlatch"),
+        "README.md must not instruct bare cargo install nightlatch"
     );
     assert!(
         !readme.contains("releases/tag/v0.2.0") && !readme.contains("--tag v0.2.0"),
@@ -267,8 +267,8 @@ fn python_broker_walkthrough_runs_without_printing_secrets() {
 
     let output = Command::new(find_python())
         .arg(&script)
-        .arg("--deadbolt-bin")
-        .arg(env!("CARGO_BIN_EXE_deadbolt"))
+        .arg("--nightlatch-bin")
+        .arg(env!("CARGO_BIN_EXE_nightlatch"))
         .output()
         .expect("spawn examples/broker_walkthrough.py");
 
@@ -348,13 +348,13 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
 
     let readme = std::fs::read_to_string(repo_root().join("README.md")).expect("README.md");
     for needle in [
-        "![deadbolt overview](docs/assets/hero.svg)",
-        "![deadbolt architecture](docs/assets/architecture.svg)",
+        "![nightlatch overview](docs/assets/hero.svg)",
+        "![nightlatch architecture](docs/assets/architecture.svg)",
         "## Architecture",
         "grant receipts",
         "ci.yml/badge.svg",
         "portability.yml/badge.svg",
-        "img.shields.io/github/v/release/david-engelmann/deadbolt",
+        "img.shields.io/github/v/release/david-engelmann/nightlatch",
         "rust-1.91%2B-orange.svg",
         "license-MIT-blue.svg",
         "[Install](#install)",
@@ -372,9 +372,9 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
     }
     assert!(!readme.contains("state hashes"));
     for forbidden in [
-        "crates.io/crates/deadbolt",
+        "crates.io/crates/nightlatch",
         "shields.io/crates/",
-        "docs.rs/deadbolt",
+        "docs.rs/nightlatch",
     ] {
         assert!(
             !readme.contains(forbidden),
@@ -383,7 +383,7 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
     }
 
     let guide = std::fs::read_to_string(repo_root().join("docs/GUIDE.md")).expect("docs/GUIDE.md");
-    assert!(guide.contains("![deadbolt architecture](assets/architecture.svg)"));
+    assert!(guide.contains("![nightlatch architecture](assets/architecture.svg)"));
 
     let contrib_path = repo_root().join("CONTRIBUTING.md");
     let contrib = std::fs::read_to_string(&contrib_path).expect("CONTRIBUTING.md exists");
@@ -661,8 +661,8 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
             &[
                 "name: Bug report",
                 "SECURITY.md",
-                "deadbolt --version",
-                "placeholder: \"deadbolt 0.2.1\"",
+                "nightlatch --version",
+                "placeholder: \"nightlatch 0.2.1\"",
             ][..],
         ),
         (
@@ -677,7 +677,7 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
             ".github/ISSUE_TEMPLATE/config.yml",
             &[
                 "contact_links:",
-                "https://github.com/david-engelmann/deadbolt/security/advisories/new",
+                "https://github.com/david-engelmann/nightlatch/security/advisories/new",
             ][..],
         ),
     ] {

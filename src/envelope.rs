@@ -1,7 +1,7 @@
-//! The deadbolt-envelope/1 wrapper of DK-15 to DK-17.
+//! The nightlatch-envelope/1 wrapper of DK-15 to DK-17.
 //!
 //! The state file of an encrypted store holds one envelope document
-//! whose payload decrypts to one deadbolt-state/1 document. This
+//! whose payload decrypts to one nightlatch-state/1 document. This
 //! module renders envelopes, reads them strictly, seals a document
 //! under a store key, and opens a sealed envelope under its key. It
 //! names no custody and no route policy. The store layer in the crate
@@ -20,7 +20,7 @@ use crate::custody::{
 use crate::{fill_random, hex, Error, Route, FORMAT};
 
 /// The format name every envelope carries, DK-15.
-pub const ENVELOPE_FORMAT: &str = "deadbolt-envelope/1";
+pub const ENVELOPE_FORMAT: &str = "nightlatch-envelope/1";
 
 /// The length in bytes of the cipher nonce, DK-16.
 pub const NONCE_LEN: usize = 24;
@@ -35,7 +35,7 @@ pub const KDF_ALGORITHM: &str = "argon2id";
 /// The corruption wording for an envelope that does not parse as its
 /// format, in the pattern of DK-2.
 fn envelope_unreadable() -> Error {
-    Error::Corrupt("the envelope does not parse as the deadbolt-envelope/1 format".to_string())
+    Error::Corrupt("the envelope does not parse as the nightlatch-envelope/1 format".to_string())
 }
 
 /// The corruption wording when an envelope header's optional KDF block
@@ -296,7 +296,7 @@ pub fn names_envelope(text: &str) -> bool {
     }
 
     match serde_json::from_str::<FormatProbe>(text) {
-        Ok(FormatProbe(Some(format))) => format.starts_with("deadbolt-envelope/"),
+        Ok(FormatProbe(Some(format))) => format.starts_with("nightlatch-envelope/"),
         _ => false,
     }
 }

@@ -59,6 +59,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config dbus gnome-keyring
       - name: Run the live Secret Service keychain round trip
         env:
-          DEADBOLT_LIVE_KEYCHAIN_TEST: "1"
+          NIGHTLATCH_LIVE_KEYCHAIN_TEST: "1"
         run: |
           dbus-run-session -- sh -c 'printf "SYNTHETIC-TEST-VALUE-keyring-unlock\n" | gnome-keyring-daemon --unlock >/dev/null && cargo test --test custody platform_custody_round_trips_against_a_live_service_when_armed'

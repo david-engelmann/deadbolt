@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Standalone standard-library CLI broker walkthrough for deadbolt.
+"""Standalone standard-library CLI broker walkthrough for nightlatch.
 
 Exercises credential enrollment, non-secret status inspection, scoped grant
 minting, zero-leak environment injection via examples/redeem_wrapper.py,
@@ -20,28 +20,28 @@ import sys
 import tempfile
 
 
-def resolve_deadbolt_bin(explicit: str | None) -> str:
+def resolve_nightlatch_bin(explicit: str | None) -> str:
     if explicit:
         return explicit
-    env_bin = os.environ.get("CARGO_BIN_EXE_deadbolt")
+    env_bin = os.environ.get("CARGO_BIN_EXE_nightlatch")
     if env_bin:
         return env_bin
     repo_root = Path(__file__).resolve().parent.parent
-    exe_name = "deadbolt.exe" if os.name == "nt" else "deadbolt"
+    exe_name = "nightlatch.exe" if os.name == "nt" else "nightlatch"
     for profile in ("debug", "release"):
         candidate = repo_root / "target" / profile / exe_name
         if candidate.is_file():
             return str(candidate)
-    found = shutil.which("deadbolt")
+    found = shutil.which("nightlatch")
     if found:
         return found
     raise RuntimeError(
-        "deadbolt binary not found; build with `cargo build --bin deadbolt` or pass --deadbolt-bin"
+        "nightlatch binary not found; build with `cargo build --bin nightlatch` or pass --nightlatch-bin"
     )
 
 
-def run_deadbolt(
-    deadbolt_bin: str,
+def run_nightlatch(
+    nightlatch_bin: str,
     state_path: Path,
     passphrase: str,
     expected_rc: int,
@@ -49,11 +49,11 @@ def run_deadbolt(
     extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
-    env["DEADBOLT_PASSPHRASE"] = passphrase
+    env["NIGHTLATCH_PASSPHRASE"] = passphrase
     if extra_env:
         env.update(extra_env)
     proc = subprocess.run(
-        [deadbolt_bin, "--state", str(state_path), *args],
+        [nightlatch_bin, "--state", str(state_path), *args],
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
@@ -62,7 +62,7 @@ def run_deadbolt(
     )
     if proc.returncode != expected_rc:
         raise RuntimeError(
-            f"deadbolt {' '.join(args)} exited {proc.returncode} (expected {expected_rc}): {proc.stderr.strip()}"
+            f"nightlatch {' '.join(args)} exited {proc.returncode} (expected {expected_rc}): {proc.stderr.strip()}"
         )
     return proc
 
@@ -70,20 +70,20 @@ def run_deadbolt(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="broker_walkthrough.py",
-        description="Run a standalone CLI secrets-broker walkthrough with deadbolt.",
+        description="Run a standalone CLI secrets-broker walkthrough with nightlatch.",
     )
     parser.add_argument(
-        "--deadbolt-bin",
+        "--nightlatch-bin",
         default=None,
-        help="Path to the deadbolt binary (defaults to CARGO_BIN_EXE_deadbolt, target/debug, or PATH)",
+        help="Path to the nightlatch binary (defaults to CARGO_BIN_EXE_nightlatch, target/debug, or PATH)",
     )
     ns = parser.parse_args(argv)
-    deadbolt_bin = resolve_deadbolt_bin(ns.deadbolt_bin)
+    nightlatch_bin = resolve_nightlatch_bin(ns.nightlatch_bin)
     wrapper_path = Path(__file__).resolve().parent / "redeem_wrapper.py"
     passphrase = "SYNTHETIC-TEST-VALUE-passphrase"
     passphrase_v2 = "SYNTHETIC-TEST-VALUE-passphrase-v2"
 
-    with tempfile.TemporaryDirectory(prefix="deadbolt-walkthrough-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="nightlatch-walkthrough-") as tmp:
         tmp_dir = Path(tmp)
         state_path = tmp_dir / "vault.json"
         value_file = tmp_dir / "storage-key.txt"
@@ -91,8 +91,8 @@ def main(argv: list[str] | None = None) -> int:
 
         # 1. Enroll credential from file on the passphrase route, then delete value file.
         enrolled = json.loads(
-            run_deadbolt(
-                deadbolt_bin,
+            run_nightlatch(
+                nightlatch_bin,
                 state_path,
                 passphrase,
                 0,
@@ -114,15 +114,15 @@ def main(argv: list[str] | None = None) -> int:
         print("1. enrolled", enrolled["enrolled"])
 
         # 2. Non-secret store status summary.
-        st = json.loads(run_deadbolt(deadbolt_bin, state_path, passphrase, 0, "status").stdout)
+        st = json.loads(run_nightlatch(nightlatch_bin, state_path, passphrase, 0, "status").stdout)
         assert st["route"] == "passphrase", st
         assert len(st["credentials"]) == 1, st
         print("2. status route=", st["route"], "credentials=", len(st["credentials"]))
 
         # 3. Mint a scoped grant tagged with --run walkthrough-run.
         receipt = json.loads(
-            run_deadbolt(
-                deadbolt_bin,
+            run_nightlatch(
+                nightlatch_bin,
                 state_path,
                 passphrase,
                 0,
@@ -143,21 +143,21 @@ def main(argv: list[str] | None = None) -> int:
 
         # 4. Inject secret into one child command via redeem_wrapper.py without printing it.
         child_env = dict(os.environ)
-        child_env["DEADBOLT_PASSPHRASE"] = passphrase
-        child_env["DEADBOLT_TOKEN"] = token
+        child_env["NIGHTLATCH_PASSPHRASE"] = passphrase
+        child_env["NIGHTLATCH_TOKEN"] = token
         verify_code = (
             "import os; "
             "assert os.environ.get('STORAGE_TOKEN') == 'SYNTHETIC-TEST-VALUE-storage-key'; "
-            "assert 'DEADBOLT_TOKEN' not in os.environ; "
-            "assert 'DEADBOLT_PASSPHRASE' not in os.environ; "
+            "assert 'NIGHTLATCH_TOKEN' not in os.environ; "
+            "assert 'NIGHTLATCH_PASSPHRASE' not in os.environ; "
             "print('child_env_verified')"
         )
         wrapped = subprocess.run(
             [
                 sys.executable,
                 str(wrapper_path),
-                "--deadbolt-bin",
-                deadbolt_bin,
+                "--nightlatch-bin",
+                nightlatch_bin,
                 "--state",
                 str(state_path),
                 "--scope",
@@ -181,8 +181,8 @@ def main(argv: list[str] | None = None) -> int:
         print("4. redeem_wrapper verified child secret injection and env scrubbing")
 
         # 5. Redeeming the artifacts:read token against artifacts:write is refused.
-        mismatch = run_deadbolt(
-            deadbolt_bin,
+        mismatch = run_nightlatch(
+            nightlatch_bin,
             state_path,
             passphrase,
             1,
@@ -197,13 +197,13 @@ def main(argv: list[str] | None = None) -> int:
 
         # 6. Cut off walkthrough-run and verify subsequent redemption is refused as revoked.
         cut = json.loads(
-            run_deadbolt(
-                deadbolt_bin, state_path, passphrase, 0, "cutoff", "--run", "walkthrough-run"
+            run_nightlatch(
+                nightlatch_bin, state_path, passphrase, 0, "cutoff", "--run", "walkthrough-run"
             ).stdout
         )
         assert cut == {"grants_ended": 1, "run_id": "walkthrough-run"}, cut
-        refused = run_deadbolt(
-            deadbolt_bin,
+        refused = run_nightlatch(
+            nightlatch_bin,
             state_path,
             passphrase,
             1,
@@ -218,26 +218,26 @@ def main(argv: list[str] | None = None) -> int:
 
         # 7. Atomically rekey the store onto a rotated passphrase and verify access + audit.
         rekeyed = json.loads(
-            run_deadbolt(
-                deadbolt_bin,
+            run_nightlatch(
+                nightlatch_bin,
                 state_path,
                 passphrase,
                 0,
                 "rekey",
                 "--to-route",
                 "passphrase",
-                extra_env={"DEADBOLT_NEW_PASSPHRASE": passphrase_v2},
+                extra_env={"NIGHTLATCH_NEW_PASSPHRASE": passphrase_v2},
             ).stdout
         )
         assert rekeyed["from_route"] == "passphrase" and rekeyed["to_route"] == "passphrase", (
             rekeyed
         )
         post_status = json.loads(
-            run_deadbolt(deadbolt_bin, state_path, passphrase_v2, 0, "status").stdout
+            run_nightlatch(nightlatch_bin, state_path, passphrase_v2, 0, "status").stdout
         )
         assert post_status["grants"][0]["status"] == "revoked", post_status
-        audit_lines = run_deadbolt(
-            deadbolt_bin, state_path, passphrase_v2, 0, "audit"
+        audit_lines = run_nightlatch(
+            nightlatch_bin, state_path, passphrase_v2, 0, "audit"
         ).stdout.splitlines()
         assert len(audit_lines) == 7, audit_lines
         assert json.loads(audit_lines[-1])["kind"] == "rekey", audit_lines[-1]

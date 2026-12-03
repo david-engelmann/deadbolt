@@ -15,8 +15,8 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use deadbolt::custody::StoreKey;
-use deadbolt::Scope;
+use nightlatch::custody::StoreKey;
+use nightlatch::Scope;
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 

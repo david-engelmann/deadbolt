@@ -1,11 +1,11 @@
-//! The deadbolt command line, a thin front end over the library.
+//! The nightlatch command line, a thin front end over the library.
 //!
 //! The value an enrollment registers arrives from a named value file
 //! only, never from an argument. The wall clock UTC instant is passed
 //! to every operation and no option overrides it. The custody route
 //! is a global option standing after the state path, required exactly
 //! when an act creates a store or adopts a plaintext one. The
-//! passphrase enters through the DEADBOLT_PASSPHRASE environment
+//! passphrase enters through the NIGHTLATCH_PASSPHRASE environment
 //! variable, read once at startup, or through a terminal prompt with
 //! echo disabled when the variable stands unset, and never through
 //! an argument or a file. Exits follow DK-13, success 0, refusals
@@ -18,10 +18,10 @@ use std::process::ExitCode;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, SystemTimeError, UNIX_EPOCH};
 
-use deadbolt::custody::KeyCustody;
+use nightlatch::custody::KeyCustody;
 #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-use deadbolt::custody::{CustodyError, CustodyLoad, StoreKey};
-use deadbolt::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
+use nightlatch::custody::{CustodyError, CustodyLoad, StoreKey};
+use nightlatch::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
 
 fn main() -> ExitCode {
     match collect_args().and_then(|args| run(&args)) {
@@ -196,7 +196,7 @@ impl KeyCustody for NoCustodyService {
 fn platform_backend() -> Box<dyn KeyCustody> {
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     {
-        deadbolt::custody::platform_custody()
+        nightlatch::custody::platform_custody()
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     {
@@ -312,7 +312,7 @@ fn scopes_option(options: &Options, act: &str) -> Result<Vec<Scope>, Error> {
 }
 
 fn read_value_file(path: &str) -> Result<String, Error> {
-    let bytes = std::fs::read(path).map_err(|err| deadbolt::io_refusal(Path::new(path), err))?;
+    let bytes = std::fs::read(path).map_err(|err| nightlatch::io_refusal(Path::new(path), err))?;
     let text =
         String::from_utf8(bytes).map_err(|_| caller("the value file cannot be read as text"))?;
     let stripped = text
@@ -322,13 +322,13 @@ fn read_value_file(path: &str) -> Result<String, Error> {
     Ok(stripped.to_string())
 }
 
-const USAGE_TEXT: &str = "usage, deadbolt --state PATH with an optional --route keychain or passphrase and then one of enroll, retire, rotate, replace, grant, redeem, revoke, cutoff, audit, status, rekey";
+const USAGE_TEXT: &str = "usage, nightlatch --state PATH with an optional --route keychain or passphrase and then one of enroll, retire, rotate, replace, grant, redeem, revoke, cutoff, audit, status, rekey";
 
 fn run(args: &[String]) -> Result<String, Error> {
     if args.len() == 1 {
         match args[0].as_str() {
             "-h" | "--help" => return Ok(format!("{USAGE_TEXT}\n")),
-            "-V" | "--version" => return Ok(format!("deadbolt {}\n", env!("CARGO_PKG_VERSION"))),
+            "-V" | "--version" => return Ok(format!("nightlatch {}\n", env!("CARGO_PKG_VERSION"))),
             _ => {}
         }
     }
@@ -354,8 +354,9 @@ fn run(args: &[String]) -> Result<String, Error> {
     let rest = &args[index + 1..];
     let now = now_seconds()?;
     let backend = platform_backend();
-    let passphrase = CliPassphrase::from_env_var("DEADBOLT_PASSPHRASE", "passphrase: ");
-    let new_passphrase = CliPassphrase::from_env_var("DEADBOLT_NEW_PASSPHRASE", "new passphrase: ");
+    let passphrase = CliPassphrase::from_env_var("NIGHTLATCH_PASSPHRASE", "passphrase: ");
+    let new_passphrase =
+        CliPassphrase::from_env_var("NIGHTLATCH_NEW_PASSPHRASE", "new passphrase: ");
     let unlock = Unlock {
         route,
         custody: &*backend,
@@ -368,13 +369,13 @@ fn run(args: &[String]) -> Result<String, Error> {
             let value_file = options.required("--value-file")?;
             let scopes = scopes_option(&options, "enroll")?;
             let value = read_value_file(&value_file)?;
-            deadbolt::enroll(&state, &unlock, &name, &value, &scopes, now)?;
+            nightlatch::enroll(&state, &unlock, &name, &value, &scopes, now)?;
             Ok(format!("{}\n", serde_json::json!({"enrolled": name})))
         }
         "retire" => {
             let options = Options::parse(rest, &["--name"])?;
             let name = options.required("--name")?;
-            let ended = deadbolt::retire(&state, &unlock, &name, now)?;
+            let ended = nightlatch::retire(&state, &unlock, &name, now)?;
             Ok(format!(
                 "{}\n",
                 serde_json::json!({"retired": name, "grants_ended": ended})
@@ -388,7 +389,8 @@ fn run(args: &[String]) -> Result<String, Error> {
             let value_file = options.required("--value-file")?;
             let scopes = scopes_option(&options, "rotate")?;
             let value = read_value_file(&value_file)?;
-            let ended = deadbolt::rotate(&state, &unlock, &name, &new_name, &value, &scopes, now)?;
+            let ended =
+                nightlatch::rotate(&state, &unlock, &name, &new_name, &value, &scopes, now)?;
             Ok(format!(
                 "{}\n",
                 serde_json::json!({"rotated": name, "successor": new_name, "grants_ended": ended})
@@ -401,7 +403,7 @@ fn run(args: &[String]) -> Result<String, Error> {
             let scopes = scopes_option(&options, "replace")?;
             let value = read_value_file(&value_file)?;
             let (ended, incarnation) =
-                deadbolt::replace(&state, &unlock, &name, &value, &scopes, now)?;
+                nightlatch::replace(&state, &unlock, &name, &value, &scopes, now)?;
             Ok(format!(
                 "{}\n",
                 serde_json::json!({"replaced": name, "incarnation": incarnation, "grants_ended": ended})
@@ -424,15 +426,15 @@ fn run(args: &[String]) -> Result<String, Error> {
                 if overflowed {
                     Error::Caller(format!(
                         "the time to live must stand from {} to {} seconds",
-                        deadbolt::TTL_MIN,
-                        deadbolt::TTL_MAX
+                        nightlatch::TTL_MIN,
+                        nightlatch::TTL_MAX
                     ))
                 } else {
                     caller("the time to live is not a whole number of seconds")
                 }
             })?;
             let run = options.one("--run")?;
-            let receipt = deadbolt::grant(
+            let receipt = nightlatch::grant(
                 &state,
                 &unlock,
                 &credential,
@@ -454,19 +456,19 @@ fn run(args: &[String]) -> Result<String, Error> {
             let options = Options::parse(rest, &["--token", "--scope"])?;
             let token = options.required("--token")?;
             let scope = parse_scope(&options.required("--scope")?)?;
-            let value = deadbolt::redeem(&state, &unlock, &token, &scope, now)?;
+            let value = nightlatch::redeem(&state, &unlock, &token, &scope, now)?;
             Ok(format!("{value}\n"))
         }
         "revoke" => {
             let options = Options::parse(rest, &["--grant"])?;
             let grant_id = options.required("--grant")?;
-            deadbolt::revoke(&state, &unlock, &grant_id, now)?;
+            nightlatch::revoke(&state, &unlock, &grant_id, now)?;
             Ok(format!("{}\n", serde_json::json!({"revoked": grant_id})))
         }
         "cutoff" => {
             let options = Options::parse(rest, &["--run"])?;
             let run = options.required("--run")?;
-            let ended = deadbolt::cutoff(&state, &unlock, &run, now)?;
+            let ended = nightlatch::cutoff(&state, &unlock, &run, now)?;
             Ok(format!(
                 "{}\n",
                 serde_json::json!({"run_id": run, "grants_ended": ended})
@@ -474,7 +476,7 @@ fn run(args: &[String]) -> Result<String, Error> {
         }
         "audit" => {
             let _options = Options::parse(rest, &[])?;
-            let entries = deadbolt::audit(&state, &unlock, now)?;
+            let entries = nightlatch::audit(&state, &unlock, now)?;
             let mut out = String::new();
             for entry in &entries {
                 out.push_str(&serde_json::to_string(entry).unwrap_or_default());
@@ -484,7 +486,7 @@ fn run(args: &[String]) -> Result<String, Error> {
         }
         "status" => {
             let _options = Options::parse(rest, &[])?;
-            let summary = deadbolt::status(&state, &unlock, now)?;
+            let summary = nightlatch::status(&state, &unlock, now)?;
             Ok(format!(
                 "{}\n",
                 serde_json::to_string(&summary).unwrap_or_default()
@@ -498,7 +500,7 @@ fn run(args: &[String]) -> Result<String, Error> {
                 "passphrase" => Route::Passphrase,
                 _ => return Err(caller("the target custody route is keychain or passphrase")),
             };
-            let from_route = deadbolt::rekey(&state, &unlock, to_route, &new_passphrase, now)?;
+            let from_route = nightlatch::rekey(&state, &unlock, to_route, &new_passphrase, now)?;
             Ok(format!(
                 "{}\n",
                 serde_json::json!({

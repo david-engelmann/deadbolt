@@ -1,6 +1,6 @@
-# Contributing to Deadbolt
+# Contributing to Nightlatch
 
-Thank you for contributing to `deadbolt`. Read [README.md](README.md), [CONTRACT.md](CONTRACT.md), and [AGENTS.md](AGENTS.md) before making changes so every pull request preserves the guarantees and conventions of the repository.
+Thank you for contributing to `nightlatch`. Read [README.md](README.md), [CONTRACT.md](CONTRACT.md), and [AGENTS.md](AGENTS.md) before making changes so every pull request preserves the guarantees and conventions of the repository.
 
 ## Toolchain and prerequisites
 

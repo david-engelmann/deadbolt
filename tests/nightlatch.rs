@@ -23,8 +23,8 @@ use std::process::Command;
 mod common;
 
 use common::{decrypt_document, hex_bytes, read_scope, set_mode, state_text};
-use deadbolt::custody::{CustodyLoad, FixtureCustody, KeyCustody};
-use deadbolt::{Error, PassphraseSource, RedeemRefusal, Route, Scope, Unlock, Zeroizing};
+use nightlatch::custody::{CustodyLoad, FixtureCustody, KeyCustody};
+use nightlatch::{Error, PassphraseSource, RedeemRefusal, Route, Scope, Unlock, Zeroizing};
 
 const VALUE_A: &str = "SYNTHETIC-TEST-VALUE-alpha-0001";
 const VALUE_B: &str = "SYNTHETIC-TEST-VALUE-beta-0002";
@@ -35,7 +35,7 @@ const CLI_PASSPHRASE: &str = "SYNTHETIC-TEST-VALUE-cli-passphrase";
 const T0: i64 = 1_700_000_000;
 
 fn test_dir(tag: &str) -> PathBuf {
-    common::test_dir("deadbolt-test", tag)
+    common::test_dir("nightlatch-test", tag)
 }
 
 fn scope(resource: &str, action: &str) -> Scope {
@@ -93,7 +93,7 @@ impl Harness {
 }
 
 fn enroll_a(h: &Harness, state: &Path) {
-    deadbolt::enroll(
+    nightlatch::enroll(
         state,
         &h.creating(),
         "cache-key",
@@ -128,7 +128,7 @@ fn cli_document_json(state: &PathBuf) -> serde_json::Value {
     let envelope: serde_json::Value = serde_json::from_str(&raw).unwrap();
     let salt = hex_bytes(envelope["header"]["kdf"]["salt"].as_str().unwrap());
     let salt: [u8; 16] = salt.try_into().unwrap();
-    let key = deadbolt::custody::derive_key(CLI_PASSPHRASE.as_bytes(), &salt).unwrap();
+    let key = nightlatch::custody::derive_key(CLI_PASSPHRASE.as_bytes(), &salt).unwrap();
     serde_json::from_str(&decrypt_document(&raw, &key)).unwrap()
 }
 
@@ -144,13 +144,13 @@ fn enroll_grant_redeem_round_trip_and_expiry_boundary() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let receipt =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
     assert_eq!(receipt.expires_at, T0 + 60);
     let value =
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 59).unwrap();
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 59).unwrap();
     assert_eq!(value, VALUE_A);
     let err =
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 60).unwrap_err();
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 60).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::Expired)),
         "{err}"
@@ -163,7 +163,7 @@ fn enroll_duplicate_name_is_refused_and_recorded() {
     let h = Harness::new();
     let state = dir.join("state.json");
     enroll_a(&h, &state);
-    let err = deadbolt::enroll(
+    let err = nightlatch::enroll(
         &state,
         &h.open(),
         "cache-key",
@@ -173,13 +173,13 @@ fn enroll_duplicate_name_is_refused_and_recorded() {
     )
     .unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[1].outcome, "refused, name already stands");
-    let value = deadbolt::redeem(
+    let value = nightlatch::redeem(
         &state,
         &h.open(),
-        &deadbolt::grant(
+        &nightlatch::grant(
             &state,
             &h.open(),
             "cache-key",
@@ -212,11 +212,11 @@ fn enroll_shape_errors_are_caller_errors() {
         ("-leading", VALUE_A, vec![read_scope()]),
         ("", VALUE_A, vec![read_scope()]),
     ] {
-        let err = deadbolt::enroll(&state, &h.creating(), name, value, &scopes, T0).unwrap_err();
+        let err = nightlatch::enroll(&state, &h.creating(), name, value, &scopes, T0).unwrap_err();
         assert!(matches!(err, Error::Caller(_)), "{name} {err}");
     }
     let long_name = "a".repeat(65);
-    let err = deadbolt::enroll(
+    let err = nightlatch::enroll(
         &state,
         &h.creating(),
         &long_name,
@@ -235,9 +235,10 @@ fn a_name_at_the_safe_name_bound_is_admitted() {
     let h = Harness::new();
     let state = dir.join("state.json");
     let name = "a".repeat(64);
-    deadbolt::enroll(&state, &h.creating(), &name, VALUE_A, &[read_scope()], T0).unwrap();
-    let receipt = deadbolt::grant(&state, &h.open(), &name, &read_scope(), 60, None, T0).unwrap();
-    let value = deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 1).unwrap();
+    nightlatch::enroll(&state, &h.creating(), &name, VALUE_A, &[read_scope()], T0).unwrap();
+    let receipt = nightlatch::grant(&state, &h.open(), &name, &read_scope(), 60, None, T0).unwrap();
+    let value =
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 1).unwrap();
     assert_eq!(value, VALUE_A);
 }
 
@@ -248,7 +249,7 @@ fn grant_refusals_for_unknown_credential_and_unenrolled_scopes() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let err =
-        deadbolt::grant(&state, &h.open(), "missing", &read_scope(), 60, None, T0).unwrap_err();
+        nightlatch::grant(&state, &h.open(), "missing", &read_scope(), 60, None, T0).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
     for wanted in [
         scope("bucket", "read-all"),
@@ -256,10 +257,10 @@ fn grant_refusals_for_unknown_credential_and_unenrolled_scopes() {
         scope("other", "read"),
     ] {
         let err =
-            deadbolt::grant(&state, &h.open(), "cache-key", &wanted, 60, None, T0).unwrap_err();
+            nightlatch::grant(&state, &h.open(), "cache-key", &wanted, 60, None, T0).unwrap_err();
         assert!(matches!(err, Error::Refusal(_)), "{wanted:?} {err}");
     }
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     let outcomes: Vec<&str> = entries.iter().map(|e| e.outcome.as_str()).collect();
     assert_eq!(
         outcomes,
@@ -280,9 +281,9 @@ fn grant_ttl_bounds() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let err =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 0, None, T0).unwrap_err();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 0, None, T0).unwrap_err();
     assert!(matches!(err, Error::Caller(_)), "{err}");
-    let err = deadbolt::grant(
+    let err = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -293,7 +294,7 @@ fn grant_ttl_bounds() {
     )
     .unwrap_err();
     assert!(matches!(err, Error::Caller(_)), "{err}");
-    let receipt = deadbolt::grant(
+    let receipt = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -305,7 +306,7 @@ fn grant_ttl_bounds() {
     .unwrap();
     assert_eq!(receipt.expires_at, T0 + 86_400);
     let receipt =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 1, None, T0).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 1, None, T0).unwrap();
     assert_eq!(receipt.expires_at, T0 + 1);
 }
 
@@ -314,7 +315,7 @@ fn grant_at_the_epoch_instant_is_admitted() {
     let dir = test_dir("instant-floor");
     let h = Harness::new();
     let state = dir.join("state.json");
-    deadbolt::enroll(
+    nightlatch::enroll(
         &state,
         &h.creating(),
         "cache-key",
@@ -324,7 +325,7 @@ fn grant_at_the_epoch_instant_is_admitted() {
     )
     .unwrap();
     let receipt =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, 0).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, 0).unwrap();
     assert_eq!(receipt.expires_at, 60);
 }
 
@@ -334,18 +335,18 @@ fn grant_expiry_past_the_largest_instant_is_a_caller_error() {
     let h = Harness::new();
     let state = dir.join("state.json");
     enroll_a(&h, &state);
-    let err = deadbolt::grant(
+    let err = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
         &read_scope(),
         60,
         None,
-        deadbolt::INSTANT_MAX,
+        nightlatch::INSTANT_MAX,
     )
     .unwrap_err();
     assert!(matches!(err, Error::Caller(_)), "{err}");
-    let err = deadbolt::redeem(&state, &h.open(), "whatever", &read_scope(), -1).unwrap_err();
+    let err = nightlatch::redeem(&state, &h.open(), "whatever", &read_scope(), -1).unwrap_err();
     assert!(matches!(err, Error::Caller(_)), "{err}");
 }
 
@@ -355,8 +356,10 @@ fn token_shape_and_storage() {
     let h = Harness::new();
     let state = dir.join("state.json");
     enroll_a(&h, &state);
-    let one = deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
-    let two = deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
+    let one =
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
+    let two =
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
     assert_eq!(one.token.len(), 64);
     assert!(one
         .token
@@ -387,14 +390,15 @@ fn redeem_refusal_reasons_are_distinct() {
     let h = Harness::new();
     let state = dir.join("state.json");
     enroll_a(&h, &state);
-    let err = deadbolt::redeem(&state, &h.open(), &"0".repeat(64), &read_scope(), T0).unwrap_err();
+    let err =
+        nightlatch::redeem(&state, &h.open(), &"0".repeat(64), &read_scope(), T0).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::UnknownToken)),
         "{err}"
     );
     let receipt =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
-    let err = deadbolt::redeem(
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
+    let err = nightlatch::redeem(
         &state,
         &h.open(),
         &receipt.token,
@@ -407,14 +411,14 @@ fn redeem_refusal_reasons_are_distinct() {
         "{err}"
     );
     let err =
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 60).unwrap_err();
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 60).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::Expired)),
         "{err}"
     );
-    deadbolt::revoke(&state, &h.open(), &receipt.grant_id, T0 + 61).unwrap();
+    nightlatch::revoke(&state, &h.open(), &receipt.grant_id, T0 + 61).unwrap();
     let err =
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 30).unwrap_err();
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 30).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::Revoked)),
         "{err}"
@@ -436,26 +440,26 @@ fn redeem_of_an_ended_grant_after_its_expiry_answers_revoked() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let receipt =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
-    deadbolt::revoke(&state, &h.open(), &receipt.grant_id, T0 + 10).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
+    nightlatch::revoke(&state, &h.open(), &receipt.grant_id, T0 + 10).unwrap();
     for at in [T0 + 60, T0 + 600] {
         let err =
-            deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), at).unwrap_err();
+            nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), at).unwrap_err();
         assert!(
             matches!(err, Error::Redeem(RedeemRefusal::Revoked)),
             "{err}"
         );
     }
     let second =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
-    deadbolt::retire(&state, &h.open(), "cache-key", T0 + 20).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
+    nightlatch::retire(&state, &h.open(), "cache-key", T0 + 20).unwrap();
     let err =
-        deadbolt::redeem(&state, &h.open(), &second.token, &read_scope(), T0 + 120).unwrap_err();
+        nightlatch::redeem(&state, &h.open(), &second.token, &read_scope(), T0 + 120).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::Revoked)),
         "{err}"
     );
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     let last = entries.last().unwrap();
     assert_eq!(last.kind, "redeem");
     assert_eq!(last.outcome, "refused, revoked");
@@ -468,20 +472,20 @@ fn revoke_is_permanent_and_double_revoke_is_refused() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let receipt =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
-    deadbolt::revoke(&state, &h.open(), &receipt.grant_id, T0 + 100).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+    nightlatch::revoke(&state, &h.open(), &receipt.grant_id, T0 + 100).unwrap();
     let err =
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 50).unwrap_err();
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 50).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::Revoked)),
         "{err}"
     );
-    let err = deadbolt::revoke(&state, &h.open(), &receipt.grant_id, T0 + 101).unwrap_err();
+    let err = nightlatch::revoke(&state, &h.open(), &receipt.grant_id, T0 + 101).unwrap_err();
     assert!(
         format!("{err}").contains("already ended by revoked"),
         "{err}"
     );
-    let err = deadbolt::revoke(&state, &h.open(), "no-such-grant", T0 + 102).unwrap_err();
+    let err = nightlatch::revoke(&state, &h.open(), "no-such-grant", T0 + 102).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
 }
 
@@ -491,7 +495,7 @@ fn cutoff_ends_only_the_named_run() {
     let h = Harness::new();
     let state = dir.join("state.json");
     enroll_a(&h, &state);
-    let run_one = deadbolt::grant(
+    let run_one = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -501,7 +505,7 @@ fn cutoff_ends_only_the_named_run() {
         T0,
     )
     .unwrap();
-    let run_one_b = deadbolt::grant(
+    let run_one_b = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -511,7 +515,7 @@ fn cutoff_ends_only_the_named_run() {
         T0,
     )
     .unwrap();
-    let run_two = deadbolt::grant(
+    let run_two = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -522,8 +526,8 @@ fn cutoff_ends_only_the_named_run() {
     )
     .unwrap();
     let runless =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
-    let ended = deadbolt::cutoff(&state, &h.open(), "run-1", T0 + 10).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+    let ended = nightlatch::cutoff(&state, &h.open(), "run-1", T0 + 10).unwrap();
     assert_eq!(ended, 2);
     for receipt in [&run_one, &run_one_b] {
         let wanted = if receipt.grant_id == run_one.grant_id {
@@ -532,23 +536,23 @@ fn cutoff_ends_only_the_named_run() {
             scope("bucket", "write")
         };
         let err =
-            deadbolt::redeem(&state, &h.open(), &receipt.token, &wanted, T0 + 20).unwrap_err();
+            nightlatch::redeem(&state, &h.open(), &receipt.token, &wanted, T0 + 20).unwrap_err();
         assert!(
             matches!(err, Error::Redeem(RedeemRefusal::Revoked)),
             "{err}"
         );
     }
     assert_eq!(
-        deadbolt::redeem(&state, &h.open(), &run_two.token, &read_scope(), T0 + 20).unwrap(),
+        nightlatch::redeem(&state, &h.open(), &run_two.token, &read_scope(), T0 + 20).unwrap(),
         VALUE_A
     );
     assert_eq!(
-        deadbolt::redeem(&state, &h.open(), &runless.token, &read_scope(), T0 + 20).unwrap(),
+        nightlatch::redeem(&state, &h.open(), &runless.token, &read_scope(), T0 + 20).unwrap(),
         VALUE_A
     );
-    let ended = deadbolt::cutoff(&state, &h.open(), "run-1", T0 + 30).unwrap();
+    let ended = nightlatch::cutoff(&state, &h.open(), "run-1", T0 + 30).unwrap();
     assert_eq!(ended, 0);
-    let err = deadbolt::cutoff(&state, &h.open(), "run-9", T0 + 40).unwrap_err();
+    let err = nightlatch::cutoff(&state, &h.open(), "run-9", T0 + 40).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
 }
 
@@ -559,16 +563,16 @@ fn retire_ends_grants_inside_their_window() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let receipt =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
-    let ended = deadbolt::retire(&state, &h.open(), "cache-key", T0 + 10).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+    let ended = nightlatch::retire(&state, &h.open(), "cache-key", T0 + 10).unwrap();
     assert_eq!(ended, 1);
     let err =
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 20).unwrap_err();
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 20).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::Revoked)),
         "{err}"
     );
-    let err = deadbolt::grant(
+    let err = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -579,9 +583,9 @@ fn retire_ends_grants_inside_their_window() {
     )
     .unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
-    let err = deadbolt::retire(&state, &h.open(), "cache-key", T0 + 40).unwrap_err();
+    let err = nightlatch::retire(&state, &h.open(), "cache-key", T0 + 40).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
-    deadbolt::enroll(
+    nightlatch::enroll(
         &state,
         &h.open(),
         "cache-key",
@@ -590,7 +594,7 @@ fn retire_ends_grants_inside_their_window() {
         T0 + 50,
     )
     .unwrap();
-    let receipt = deadbolt::grant(
+    let receipt = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -601,7 +605,7 @@ fn retire_ends_grants_inside_their_window() {
     )
     .unwrap();
     assert_eq!(
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 52).unwrap(),
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 52).unwrap(),
         VALUE_B
     );
 }
@@ -612,7 +616,7 @@ fn audit_records_every_act_in_order() {
     let h = Harness::new();
     let state = dir.join("state.json");
     enroll_a(&h, &state);
-    let receipt = deadbolt::grant(
+    let receipt = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -622,18 +626,18 @@ fn audit_records_every_act_in_order() {
         T0,
     )
     .unwrap();
-    deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 1).unwrap();
-    let _ = deadbolt::redeem(
+    nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 1).unwrap();
+    let _ = nightlatch::redeem(
         &state,
         &h.open(),
         &receipt.token,
         &scope("bucket", "write"),
         T0 + 2,
     );
-    deadbolt::revoke(&state, &h.open(), &receipt.grant_id, T0 + 3).unwrap();
-    deadbolt::cutoff(&state, &h.open(), "run-1", T0 + 4).unwrap();
-    deadbolt::retire(&state, &h.open(), "cache-key", T0 + 5).unwrap();
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    nightlatch::revoke(&state, &h.open(), &receipt.grant_id, T0 + 3).unwrap();
+    nightlatch::cutoff(&state, &h.open(), "run-1", T0 + 4).unwrap();
+    nightlatch::retire(&state, &h.open(), "cache-key", T0 + 5).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     let kinds: Vec<&str> = entries.iter().map(|e| e.kind.as_str()).collect();
     assert_eq!(
         kinds,
@@ -664,13 +668,13 @@ fn audit_never_carries_value_token_or_hash() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let receipt =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
-    deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 1).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+    nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 1).unwrap();
     let hash = document_json(&h, &state)["grants"][0]["token_hash"]
         .as_str()
         .unwrap()
         .to_string();
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     let printed = entries
         .iter()
         .map(|entry| serde_json::to_string(entry).unwrap())
@@ -686,17 +690,18 @@ fn refusals_against_a_missing_state_create_no_file() {
     let dir = test_dir("missing-state");
     let h = Harness::new();
     let state = dir.join("state.json");
-    let err = deadbolt::redeem(&state, &h.open(), &"0".repeat(64), &read_scope(), T0).unwrap_err();
+    let err =
+        nightlatch::redeem(&state, &h.open(), &"0".repeat(64), &read_scope(), T0).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::UnknownToken)),
         "{err}"
     );
-    assert!(deadbolt::grant(&state, &h.open(), "ghost", &read_scope(), 60, None, T0).is_err());
-    assert!(deadbolt::retire(&state, &h.open(), "ghost", T0).is_err());
-    assert!(deadbolt::revoke(&state, &h.open(), "ghost-grant", T0).is_err());
-    assert!(deadbolt::cutoff(&state, &h.open(), "run-1", T0).is_err());
+    assert!(nightlatch::grant(&state, &h.open(), "ghost", &read_scope(), 60, None, T0).is_err());
+    assert!(nightlatch::retire(&state, &h.open(), "ghost", T0).is_err());
+    assert!(nightlatch::revoke(&state, &h.open(), "ghost-grant", T0).is_err());
+    assert!(nightlatch::cutoff(&state, &h.open(), "run-1", T0).is_err());
     assert!(!state.exists());
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     assert!(entries.is_empty());
     assert!(!state.exists());
 }
@@ -711,17 +716,17 @@ fn permission_gate_refuses_every_operation_and_recovers() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let receipt =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
     let before = state_text(&state);
     set_mode(&state, 0o644);
     let attempts: Vec<Result<(), Error>> = vec![
-        deadbolt::enroll(&state, &h.open(), "other", VALUE_B, &[read_scope()], T0),
-        deadbolt::retire(&state, &h.open(), "cache-key", T0).map(|_| ()),
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).map(|_| ()),
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0).map(|_| ()),
-        deadbolt::revoke(&state, &h.open(), &receipt.grant_id, T0),
-        deadbolt::cutoff(&state, &h.open(), "run-1", T0).map(|_| ()),
-        deadbolt::audit(&state, &h.open(), T0).map(|_| ()),
+        nightlatch::enroll(&state, &h.open(), "other", VALUE_B, &[read_scope()], T0),
+        nightlatch::retire(&state, &h.open(), "cache-key", T0).map(|_| ()),
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).map(|_| ()),
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0).map(|_| ()),
+        nightlatch::revoke(&state, &h.open(), &receipt.grant_id, T0),
+        nightlatch::cutoff(&state, &h.open(), "run-1", T0).map(|_| ()),
+        nightlatch::audit(&state, &h.open(), T0).map(|_| ()),
     ];
     for attempt in attempts {
         let err = attempt.unwrap_err();
@@ -731,14 +736,14 @@ fn permission_gate_refuses_every_operation_and_recovers() {
     for mode in [0o640, 0o604] {
         set_mode(&state, mode);
         let attempts: Vec<Result<(), Error>> = vec![
-            deadbolt::enroll(&state, &h.open(), "other", VALUE_B, &[read_scope()], T0),
-            deadbolt::retire(&state, &h.open(), "cache-key", T0).map(|_| ()),
-            deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0)
+            nightlatch::enroll(&state, &h.open(), "other", VALUE_B, &[read_scope()], T0),
+            nightlatch::retire(&state, &h.open(), "cache-key", T0).map(|_| ()),
+            nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0)
                 .map(|_| ()),
-            deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0).map(|_| ()),
-            deadbolt::revoke(&state, &h.open(), &receipt.grant_id, T0),
-            deadbolt::cutoff(&state, &h.open(), "run-1", T0).map(|_| ()),
-            deadbolt::audit(&state, &h.open(), T0).map(|_| ()),
+            nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0).map(|_| ()),
+            nightlatch::revoke(&state, &h.open(), &receipt.grant_id, T0),
+            nightlatch::cutoff(&state, &h.open(), "run-1", T0).map(|_| ()),
+            nightlatch::audit(&state, &h.open(), T0).map(|_| ()),
         ];
         for attempt in attempts {
             let err = attempt.unwrap_err();
@@ -748,12 +753,12 @@ fn permission_gate_refuses_every_operation_and_recovers() {
     }
     set_mode(&state, 0o2600);
     assert_eq!(
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 1).unwrap(),
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 1).unwrap(),
         VALUE_A
     );
     set_mode(&state, 0o600);
     assert_eq!(
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 1).unwrap(),
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 1).unwrap(),
         VALUE_A
     );
 }
@@ -767,7 +772,7 @@ fn state_file_is_created_owner_only_and_stays_so() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     assert_eq!(mode_of(&state), 0o600);
-    deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
+    nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
     assert_eq!(mode_of(&state), 0o600);
 }
 
@@ -829,7 +834,7 @@ fn corrupt_variants() -> Vec<(String, String)> {
     let h = Harness::new();
     let state = dir.join("state.json");
     enroll_a(&h, &state);
-    deadbolt::grant(
+    nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -850,7 +855,7 @@ fn corrupt_variants() -> Vec<(String, String)> {
         "duplicated key at the top level".to_string(),
         good.replacen(
             "\"format\"",
-            "\"format\": \"deadbolt-state/1\", \"format\"",
+            "\"format\": \"nightlatch-state/1\", \"format\"",
             1,
         ),
     ));
@@ -875,7 +880,7 @@ fn corrupt_variants() -> Vec<(String, String)> {
     doc["credentials"] = serde_json::json!({"name": "cache-key"});
     variants.push(("credentials of the wrong type".to_string(), doc.to_string()));
     let mut doc = serde_json::from_str::<serde_json::Value>(&good).unwrap();
-    doc["format"] = serde_json::json!("deadbolt-state/2");
+    doc["format"] = serde_json::json!("nightlatch-state/2");
     variants.push((
         "a format this broker does not read".to_string(),
         doc.to_string(),
@@ -957,9 +962,9 @@ fn strict_reading_refuses_every_corrupt_variant() {
         let state = dir.join("state.json");
         std::fs::write(&state, &text).unwrap();
         set_mode(&state, 0o600);
-        let err = deadbolt::audit(&state, &h.open(), T0).unwrap_err();
+        let err = nightlatch::audit(&state, &h.open(), T0).unwrap_err();
         assert!(matches!(err, Error::Corrupt(_)), "{label}: {err}");
-        let err = deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0)
+        let err = nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0)
             .unwrap_err();
         assert!(matches!(err, Error::Corrupt(_)), "{label}: {err}");
         assert_eq!(
@@ -982,7 +987,7 @@ fn parallel_grants_under_the_lock_keep_the_document_whole() {
             handles.push(scope.spawn(|| {
                 let mut tokens = Vec::new();
                 for _ in 0..10 {
-                    let receipt = deadbolt::grant(
+                    let receipt = nightlatch::grant(
                         &state,
                         &h.open(),
                         "cache-key",
@@ -1007,14 +1012,14 @@ fn parallel_grants_under_the_lock_keep_the_document_whole() {
     tokens.sort();
     tokens.dedup();
     assert_eq!(tokens.len(), 80);
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     assert_eq!(entries.len(), 81);
     for (index, entry) in entries.iter().enumerate() {
         assert_eq!(entry.seq, index as u64 + 1);
     }
     for token in &tokens {
         assert_eq!(
-            deadbolt::redeem(&state, &h.open(), token, &read_scope(), T0 + 1).unwrap(),
+            nightlatch::redeem(&state, &h.open(), token, &read_scope(), T0 + 1).unwrap(),
             VALUE_A
         );
     }
@@ -1027,9 +1032,9 @@ struct CliOutput {
 }
 
 fn run_cli(args: &[&str]) -> CliOutput {
-    let output = Command::new(env!("CARGO_BIN_EXE_deadbolt"))
+    let output = Command::new(env!("CARGO_BIN_EXE_nightlatch"))
         .args(args)
-        .env_remove("DEADBOLT_PASSPHRASE")
+        .env_remove("NIGHTLATCH_PASSPHRASE")
         .output()
         .unwrap();
     CliOutput {
@@ -1043,9 +1048,9 @@ fn run_cli(args: &[&str]) -> CliOutput {
 /// environment channel, as an operator on a machine with no
 /// keychain service drives the passphrase route.
 fn run_cli_pp(args: &[&str]) -> CliOutput {
-    let output = Command::new(env!("CARGO_BIN_EXE_deadbolt"))
+    let output = Command::new(env!("CARGO_BIN_EXE_nightlatch"))
         .args(args)
-        .env("DEADBOLT_PASSPHRASE", CLI_PASSPHRASE)
+        .env("NIGHTLATCH_PASSPHRASE", CLI_PASSPHRASE)
         .output()
         .unwrap();
     CliOutput {
@@ -1282,7 +1287,7 @@ fn cli_call_short_of_the_state_shape_prints_the_usage_sentence() {
     assert_eq!(out.status, 2, "{} {}", out.stdout, out.stderr);
     assert_eq!(
         out.stderr,
-        "error: usage, deadbolt --state PATH with an optional --route keychain or passphrase and then one of enroll, retire, rotate, replace, grant, redeem, revoke, cutoff, audit, status, rekey\n"
+        "error: usage, nightlatch --state PATH with an optional --route keychain or passphrase and then one of enroll, retire, rotate, replace, grant, redeem, revoke, cutoff, audit, status, rekey\n"
     );
 }
 
@@ -1507,7 +1512,7 @@ fn cutoff_leaves_expired_grants_unended_and_answering_expired() {
     let h = Harness::new();
     let state = dir.join("state.json");
     enroll_a(&h, &state);
-    let short = deadbolt::grant(
+    let short = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -1517,7 +1522,7 @@ fn cutoff_leaves_expired_grants_unended_and_answering_expired() {
         T0,
     )
     .unwrap();
-    let long = deadbolt::grant(
+    let long = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -1527,7 +1532,7 @@ fn cutoff_leaves_expired_grants_unended_and_answering_expired() {
         T0,
     )
     .unwrap();
-    let ended = deadbolt::cutoff(&state, &h.open(), "run-x", T0 + 120).unwrap();
+    let ended = nightlatch::cutoff(&state, &h.open(), "run-x", T0 + 120).unwrap();
     assert_eq!(ended, 1);
     let json = document_json(&h, &state);
     let expired = json["grants"]
@@ -1539,13 +1544,13 @@ fn cutoff_leaves_expired_grants_unended_and_answering_expired() {
     assert!(expired["ended_at"].is_null());
     assert!(expired["end_reason"].is_null());
     let err =
-        deadbolt::redeem(&state, &h.open(), &short.token, &read_scope(), T0 + 120).unwrap_err();
+        nightlatch::redeem(&state, &h.open(), &short.token, &read_scope(), T0 + 120).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::Expired)),
         "{err}"
     );
     let err =
-        deadbolt::redeem(&state, &h.open(), &long.token, &read_scope(), T0 + 120).unwrap_err();
+        nightlatch::redeem(&state, &h.open(), &long.token, &read_scope(), T0 + 120).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::Revoked)),
         "{err}"
@@ -1559,10 +1564,10 @@ fn retire_leaves_expired_grants_unended_and_answering_expired() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let short =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
     let _long =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
-    let ended = deadbolt::retire(&state, &h.open(), "cache-key", T0 + 120).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+    let ended = nightlatch::retire(&state, &h.open(), "cache-key", T0 + 120).unwrap();
     assert_eq!(ended, 1);
     let json = document_json(&h, &state);
     let expired = json["grants"]
@@ -1574,7 +1579,7 @@ fn retire_leaves_expired_grants_unended_and_answering_expired() {
     assert!(expired["ended_at"].is_null());
     assert!(expired["end_reason"].is_null());
     let err =
-        deadbolt::redeem(&state, &h.open(), &short.token, &read_scope(), T0 + 120).unwrap_err();
+        nightlatch::redeem(&state, &h.open(), &short.token, &read_scope(), T0 + 120).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::Expired)),
         "{err}"
@@ -1587,7 +1592,7 @@ fn cutoff_over_a_run_of_expired_grants_reports_zero() {
     let h = Harness::new();
     let state = dir.join("state.json");
     enroll_a(&h, &state);
-    let _one = deadbolt::grant(
+    let _one = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -1597,7 +1602,7 @@ fn cutoff_over_a_run_of_expired_grants_reports_zero() {
         T0,
     )
     .unwrap();
-    let _two = deadbolt::grant(
+    let _two = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -1607,7 +1612,7 @@ fn cutoff_over_a_run_of_expired_grants_reports_zero() {
         T0,
     )
     .unwrap();
-    let ended = deadbolt::cutoff(&state, &h.open(), "run-y", T0 + 120).unwrap();
+    let ended = nightlatch::cutoff(&state, &h.open(), "run-y", T0 + 120).unwrap();
     assert_eq!(ended, 0);
     let json = document_json(&h, &state);
     for grant in json["grants"].as_array().unwrap() {
@@ -1621,7 +1626,8 @@ fn missing_state_acts_create_the_lock_file_but_no_state_file() {
     let dir = test_dir("missing-state-lock");
     let h = Harness::new();
     let state = dir.join("state.json");
-    let err = deadbolt::redeem(&state, &h.open(), &"0".repeat(64), &read_scope(), T0).unwrap_err();
+    let err =
+        nightlatch::redeem(&state, &h.open(), &"0".repeat(64), &read_scope(), T0).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::UnknownToken)),
         "{err}"
@@ -1640,7 +1646,7 @@ fn lock_file_is_created_owner_only() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     assert_eq!(mode_of(&lock_path(&state)), 0o600);
-    deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
+    nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
     assert_eq!(mode_of(&lock_path(&state)), 0o600);
 }
 
@@ -1651,8 +1657,8 @@ fn redeem_of_an_expired_grant_at_the_wrong_scope_answers_expired() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let receipt =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
-    let err = deadbolt::redeem(
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
+    let err = nightlatch::redeem(
         &state,
         &h.open(),
         &receipt.token,
@@ -1672,8 +1678,8 @@ fn strict_reading_refuses_a_duplicated_token_hash_with_distinct_ids() {
     let h = Harness::new();
     let state = dir.join("state.json");
     enroll_a(&h, &state);
-    deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
-    deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+    nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+    nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
     // The edited document is written back as a plaintext file, so
     // the refusal arrives through the plaintext reading path exactly
     // as it did when the file was the document.
@@ -1685,7 +1691,7 @@ fn strict_reading_refuses_a_duplicated_token_hash_with_distinct_ids() {
     assert_ne!(first_id, second_id);
     std::fs::write(&state, doc.to_string()).unwrap();
     set_mode(&state, 0o600);
-    let err = deadbolt::audit(&state, &h.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&state, &h.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Corrupt(_)), "{err}");
     assert!(format!("{err}").contains("token hash"), "{err}");
 }
@@ -1698,9 +1704,9 @@ fn a_caller_error_against_a_standing_state_records_nothing() {
     enroll_a(&h, &state);
     let before = state_text(&state);
     let err =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 0, None, T0).unwrap_err();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 0, None, T0).unwrap_err();
     assert!(matches!(err, Error::Caller(_)), "{err}");
-    let err = deadbolt::grant(
+    let err = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -1712,7 +1718,7 @@ fn a_caller_error_against_a_standing_state_records_nothing() {
     .unwrap_err();
     assert!(matches!(err, Error::Caller(_)), "{err}");
     assert_eq!(state_text(&state), before);
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     assert_eq!(entries.len(), 1);
 }
 
@@ -1721,8 +1727,8 @@ fn a_grant_expiring_at_the_largest_instant_succeeds() {
     let dir = test_dir("instant-max-grant");
     let h = Harness::new();
     let state = dir.join("state.json");
-    let start = deadbolt::INSTANT_MAX - 60;
-    deadbolt::enroll(
+    let start = nightlatch::INSTANT_MAX - 60;
+    nightlatch::enroll(
         &state,
         &h.creating(),
         "cache-key",
@@ -1731,7 +1737,7 @@ fn a_grant_expiring_at_the_largest_instant_succeeds() {
         start,
     )
     .unwrap();
-    let receipt = deadbolt::grant(
+    let receipt = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -1741,22 +1747,22 @@ fn a_grant_expiring_at_the_largest_instant_succeeds() {
         start,
     )
     .unwrap();
-    assert_eq!(receipt.expires_at, deadbolt::INSTANT_MAX);
-    let value = deadbolt::redeem(
+    assert_eq!(receipt.expires_at, nightlatch::INSTANT_MAX);
+    let value = nightlatch::redeem(
         &state,
         &h.open(),
         &receipt.token,
         &read_scope(),
-        deadbolt::INSTANT_MAX - 1,
+        nightlatch::INSTANT_MAX - 1,
     )
     .unwrap();
     assert_eq!(value, VALUE_A);
-    let err = deadbolt::redeem(
+    let err = nightlatch::redeem(
         &state,
         &h.open(),
         &receipt.token,
         &read_scope(),
-        deadbolt::INSTANT_MAX,
+        nightlatch::INSTANT_MAX,
     )
     .unwrap_err();
     assert!(
@@ -1786,7 +1792,7 @@ fn rotation_links_successor_to_predecessor_in_the_audit() {
     let dir = test_dir("rotate-link");
     let h = Harness::new();
     let state = dir.join("state.json");
-    deadbolt::enroll(
+    nightlatch::enroll(
         &state,
         &h.creating(),
         "alpha-key",
@@ -1795,8 +1801,8 @@ fn rotation_links_successor_to_predecessor_in_the_audit() {
         T0,
     )
     .unwrap();
-    deadbolt::enroll(&state, &h.open(), "beta-key", VALUE_B, &[read_scope()], T0).unwrap();
-    deadbolt::enroll(
+    nightlatch::enroll(&state, &h.open(), "beta-key", VALUE_B, &[read_scope()], T0).unwrap();
+    nightlatch::enroll(
         &state,
         &h.open(),
         "cache-key",
@@ -1805,8 +1811,8 @@ fn rotation_links_successor_to_predecessor_in_the_audit() {
         T0,
     )
     .unwrap();
-    deadbolt::grant(&state, &h.open(), "alpha-key", &read_scope(), 600, None, T0).unwrap();
-    deadbolt::grant(
+    nightlatch::grant(&state, &h.open(), "alpha-key", &read_scope(), 600, None, T0).unwrap();
+    nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -1816,7 +1822,7 @@ fn rotation_links_successor_to_predecessor_in_the_audit() {
         T0,
     )
     .unwrap();
-    let ended = deadbolt::rotate(
+    let ended = nightlatch::rotate(
         &state,
         &h.open(),
         "cache-key",
@@ -1827,7 +1833,7 @@ fn rotation_links_successor_to_predecessor_in_the_audit() {
     )
     .unwrap();
     assert_eq!(ended, 1);
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     let kinds: Vec<&str> = entries.iter().map(|e| e.kind.as_str()).collect();
     assert_eq!(
         kinds,
@@ -1876,7 +1882,7 @@ fn rotation_links_successor_to_predecessor_in_the_audit() {
         .find(|grant| grant["credential"] == "alpha-key")
         .unwrap();
     assert!(standing_grant["ended_at"].is_null());
-    let receipt = deadbolt::grant(
+    let receipt = nightlatch::grant(
         &state,
         &h.open(),
         "vault-key",
@@ -1887,7 +1893,7 @@ fn rotation_links_successor_to_predecessor_in_the_audit() {
     )
     .unwrap();
     assert_eq!(
-        deadbolt::redeem(
+        nightlatch::redeem(
             &state,
             &h.open(),
             &receipt.token,
@@ -1897,7 +1903,7 @@ fn rotation_links_successor_to_predecessor_in_the_audit() {
         .unwrap(),
         VALUE_D
     );
-    let receipt = deadbolt::grant(
+    let receipt = nightlatch::grant(
         &state,
         &h.open(),
         "alpha-key",
@@ -1908,7 +1914,7 @@ fn rotation_links_successor_to_predecessor_in_the_audit() {
     )
     .unwrap();
     assert_eq!(
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 21).unwrap(),
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 21).unwrap(),
         VALUE_A
     );
 }
@@ -1920,12 +1926,12 @@ fn rotation_ends_live_grants_and_their_tokens_answer_revoked() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let receipt =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
     assert_eq!(
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 10).unwrap(),
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 10).unwrap(),
         VALUE_A
     );
-    let ended = deadbolt::rotate(
+    let ended = nightlatch::rotate(
         &state,
         &h.open(),
         "cache-key",
@@ -1937,7 +1943,7 @@ fn rotation_ends_live_grants_and_their_tokens_answer_revoked() {
     .unwrap();
     assert_eq!(ended, 1);
     let err =
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 30).unwrap_err();
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 30).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::Revoked)),
         "{err}"
@@ -1955,10 +1961,10 @@ fn rotation_leaves_expired_grants_unended_and_answering_expired() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let short =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
     let _long =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
-    let ended = deadbolt::rotate(
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+    let ended = nightlatch::rotate(
         &state,
         &h.open(),
         "cache-key",
@@ -1979,7 +1985,7 @@ fn rotation_leaves_expired_grants_unended_and_answering_expired() {
     assert!(expired["ended_at"].is_null());
     assert!(expired["end_reason"].is_null());
     let err =
-        deadbolt::redeem(&state, &h.open(), &short.token, &read_scope(), T0 + 120).unwrap_err();
+        nightlatch::redeem(&state, &h.open(), &short.token, &read_scope(), T0 + 120).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::Expired)),
         "{err}"
@@ -1992,10 +1998,10 @@ fn a_failed_rotation_leaves_the_predecessor_standing_and_redeeming() {
     let h = Harness::new();
     let state = dir.join("state.json");
     enroll_a(&h, &state);
-    deadbolt::enroll(&state, &h.open(), "other", VALUE_B, &[read_scope()], T0).unwrap();
+    nightlatch::enroll(&state, &h.open(), "other", VALUE_B, &[read_scope()], T0).unwrap();
     let receipt =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
-    let err = deadbolt::rotate(
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+    let err = nightlatch::rotate(
         &state,
         &h.open(),
         "cache-key",
@@ -2011,7 +2017,7 @@ fn a_failed_rotation_leaves_the_predecessor_standing_and_redeeming() {
         "rotate refused, a credential named other already stands"
     );
     assert_eq!(
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 20).unwrap(),
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 20).unwrap(),
         VALUE_A
     );
     let json = document_json(&h, &state);
@@ -2034,7 +2040,7 @@ fn rotation_refusals_name_their_reasons_and_record_one_entry() {
     let h = Harness::new();
     let state = dir.join("state.json");
     enroll_a(&h, &state);
-    let err = deadbolt::rotate(
+    let err = nightlatch::rotate(
         &state,
         &h.open(),
         "ghost",
@@ -2049,14 +2055,14 @@ fn rotation_refusals_name_their_reasons_and_record_one_entry() {
         err.to_string(),
         "rotate refused, no credential named ghost stands"
     );
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     assert_eq!(entries.len(), 2);
     let refusal = &entries[1];
     assert_eq!(refusal.kind, "rotate");
     assert_eq!(refusal.credential.as_deref(), Some("ghost"));
     assert_eq!(refusal.outcome, "refused, unknown credential");
-    deadbolt::enroll(&state, &h.open(), "taken", VALUE_B, &[read_scope()], T0 + 2).unwrap();
-    let err = deadbolt::rotate(
+    nightlatch::enroll(&state, &h.open(), "taken", VALUE_B, &[read_scope()], T0 + 2).unwrap();
+    let err = nightlatch::rotate(
         &state,
         &h.open(),
         "cache-key",
@@ -2071,7 +2077,7 @@ fn rotation_refusals_name_their_reasons_and_record_one_entry() {
         err.to_string(),
         "rotate refused, a credential named taken already stands"
     );
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     assert_eq!(entries.len(), 4);
     let refusal = &entries[3];
     assert_eq!(refusal.kind, "rotate");
@@ -2094,8 +2100,8 @@ fn rotation_to_the_same_name_refuses_and_leaves_the_predecessor_untouched() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let receipt =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
-    let err = deadbolt::rotate(
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+    let err = nightlatch::rotate(
         &state,
         &h.open(),
         "cache-key",
@@ -2110,14 +2116,14 @@ fn rotation_to_the_same_name_refuses_and_leaves_the_predecessor_untouched() {
         err.to_string(),
         "rotate refused, a credential named cache-key already stands"
     );
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     assert_eq!(entries.len(), 3);
     let refusal = &entries[2];
     assert_eq!(refusal.kind, "rotate");
     assert_eq!(refusal.credential.as_deref(), Some("cache-key"));
     assert_eq!(refusal.outcome, "refused, name already stands");
     assert_eq!(
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 20).unwrap(),
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 20).unwrap(),
         VALUE_A
     );
     let json = document_json(&h, &state);
@@ -2154,7 +2160,7 @@ fn rotation_shape_errors_are_caller_errors_and_record_nothing() {
         ("successor-key", "two\nlines", vec![read_scope()]),
     ];
     for (successor, value, scopes) in &attempts {
-        let err = deadbolt::rotate(
+        let err = nightlatch::rotate(
             &state,
             &h.open(),
             "cache-key",
@@ -2166,9 +2172,9 @@ fn rotation_shape_errors_are_caller_errors_and_record_nothing() {
         .unwrap_err();
         assert!(matches!(err, Error::Caller(_)), "{err}");
     }
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     assert_eq!(entries.len(), 1);
-    let receipt = deadbolt::grant(
+    let receipt = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -2179,7 +2185,7 @@ fn rotation_shape_errors_are_caller_errors_and_record_nothing() {
     )
     .unwrap();
     assert_eq!(
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 3).unwrap(),
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 3).unwrap(),
         VALUE_A
     );
 }
@@ -2335,7 +2341,7 @@ fn contract_key_table_matches_the_rendered_document() {
     let h = Harness::new();
     let state = dir.join("state.json");
     enroll_a(&h, &state);
-    let live = deadbolt::grant(
+    let live = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -2346,8 +2352,8 @@ fn contract_key_table_matches_the_rendered_document() {
     )
     .unwrap();
     let ended =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
-    deadbolt::revoke(&state, &h.open(), &ended.grant_id, T0 + 1).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+    nightlatch::revoke(&state, &h.open(), &ended.grant_id, T0 + 1).unwrap();
     assert_ne!(live.grant_id, ended.grant_id);
 
     let text = document_text(&h, &state);
@@ -2479,7 +2485,7 @@ fn contract_key_table_matches_the_rendered_document() {
         custody: &h.custody,
         passphrase: &h.passphrase,
     };
-    deadbolt::enroll(
+    nightlatch::enroll(
         &passphrase_state,
         &creating_passphrase,
         "cache-key",
@@ -2488,7 +2494,7 @@ fn contract_key_table_matches_the_rendered_document() {
         T0,
     )
     .unwrap();
-    deadbolt::grant(
+    nightlatch::grant(
         &passphrase_state,
         &h.open(),
         "cache-key",
@@ -2498,13 +2504,13 @@ fn contract_key_table_matches_the_rendered_document() {
         T0,
     )
     .unwrap();
-    let entries = deadbolt::audit(&passphrase_state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&passphrase_state, &h.open(), T0).unwrap();
     assert_eq!(entries.len(), 2);
     let raw = state_text(&passphrase_state);
     let envelope: serde_json::Value = serde_json::from_str(&raw).unwrap();
     let salt = hex_bytes(envelope["header"]["kdf"]["salt"].as_str().unwrap());
     let salt: [u8; 16] = salt.try_into().unwrap();
-    let key = deadbolt::custody::derive_key(STORE_PASSPHRASE.as_bytes(), &salt).unwrap();
+    let key = nightlatch::custody::derive_key(STORE_PASSPHRASE.as_bytes(), &salt).unwrap();
     let plain_text = decrypt_document(&raw, &key);
     let plain_document: serde_json::Value = serde_json::from_str(&plain_text).unwrap();
     assert!(plain_document.get("store_id").is_none());
@@ -2530,7 +2536,7 @@ fn contract_key_table_matches_the_rendered_document() {
     // same document keep rendering no key at all, so both arms of
     // the conditional rendering stand checked against renderings
     // here and against the contract text below.
-    let (replace_ended, stood_up) = deadbolt::replace(
+    let (replace_ended, stood_up) = nightlatch::replace(
         &state,
         &h.open(),
         "cache-key",
@@ -2541,7 +2547,7 @@ fn contract_key_table_matches_the_rendered_document() {
     .unwrap();
     assert_eq!(replace_ended, 1);
     assert_eq!(stood_up, 2);
-    let replaced_receipt = deadbolt::grant(
+    let replaced_receipt = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -2696,7 +2702,7 @@ fn replace_swaps_the_value_under_a_standing_name_and_counts_the_incarnation() {
     let dir = test_dir("replace-swaps");
     let h = Harness::new();
     let state = dir.join("state.json");
-    deadbolt::enroll(
+    nightlatch::enroll(
         &state,
         &h.creating(),
         "alpha-key",
@@ -2705,7 +2711,7 @@ fn replace_swaps_the_value_under_a_standing_name_and_counts_the_incarnation() {
         T0,
     )
     .unwrap();
-    deadbolt::enroll(
+    nightlatch::enroll(
         &state,
         &h.open(),
         "cache-key",
@@ -2714,7 +2720,7 @@ fn replace_swaps_the_value_under_a_standing_name_and_counts_the_incarnation() {
         T0,
     )
     .unwrap();
-    deadbolt::enroll(
+    nightlatch::enroll(
         &state,
         &h.open(),
         "vault-key",
@@ -2724,8 +2730,8 @@ fn replace_swaps_the_value_under_a_standing_name_and_counts_the_incarnation() {
     )
     .unwrap();
     let alpha_receipt =
-        deadbolt::grant(&state, &h.open(), "alpha-key", &read_scope(), 600, None, T0).unwrap();
-    let vault_receipt = deadbolt::grant(
+        nightlatch::grant(&state, &h.open(), "alpha-key", &read_scope(), 600, None, T0).unwrap();
+    let vault_receipt = nightlatch::grant(
         &state,
         &h.open(),
         "vault-key",
@@ -2735,7 +2741,7 @@ fn replace_swaps_the_value_under_a_standing_name_and_counts_the_incarnation() {
         T0,
     )
     .unwrap();
-    let (ended, stood_up) = deadbolt::replace(
+    let (ended, stood_up) = nightlatch::replace(
         &state,
         &h.open(),
         "cache-key",
@@ -2746,7 +2752,7 @@ fn replace_swaps_the_value_under_a_standing_name_and_counts_the_incarnation() {
     .unwrap();
     assert_eq!(ended, 0);
     assert_eq!(stood_up, 2);
-    let (ended, stood_up) = deadbolt::replace(
+    let (ended, stood_up) = nightlatch::replace(
         &state,
         &h.open(),
         "cache-key",
@@ -2757,7 +2763,7 @@ fn replace_swaps_the_value_under_a_standing_name_and_counts_the_incarnation() {
     .unwrap();
     assert_eq!(ended, 0);
     assert_eq!(stood_up, 3);
-    let fresh = deadbolt::grant(
+    let fresh = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -2768,11 +2774,11 @@ fn replace_swaps_the_value_under_a_standing_name_and_counts_the_incarnation() {
     )
     .unwrap();
     assert_eq!(
-        deadbolt::redeem(&state, &h.open(), &fresh.token, &read_scope(), T0 + 31).unwrap(),
+        nightlatch::redeem(&state, &h.open(), &fresh.token, &read_scope(), T0 + 31).unwrap(),
         VALUE_A
     );
     assert_eq!(
-        deadbolt::redeem(
+        nightlatch::redeem(
             &state,
             &h.open(),
             &alpha_receipt.token,
@@ -2783,7 +2789,7 @@ fn replace_swaps_the_value_under_a_standing_name_and_counts_the_incarnation() {
         VALUE_A
     );
     assert_eq!(
-        deadbolt::redeem(
+        nightlatch::redeem(
             &state,
             &h.open(),
             &vault_receipt.token,
@@ -2833,12 +2839,12 @@ fn replace_ends_live_grants_and_their_tokens_answer_revoked() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let receipt =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
     assert_eq!(
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 10).unwrap(),
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 10).unwrap(),
         VALUE_A
     );
-    let (ended, stood_up) = deadbolt::replace(
+    let (ended, stood_up) = nightlatch::replace(
         &state,
         &h.open(),
         "cache-key",
@@ -2850,7 +2856,7 @@ fn replace_ends_live_grants_and_their_tokens_answer_revoked() {
     assert_eq!(ended, 1);
     assert_eq!(stood_up, 2);
     let err =
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 30).unwrap_err();
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 30).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::Revoked)),
         "{err}"
@@ -2869,10 +2875,10 @@ fn replace_leaves_expired_grants_unended_and_answering_expired() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let short =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 60, None, T0).unwrap();
     let _long =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
-    let (ended, stood_up) = deadbolt::replace(
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+    let (ended, stood_up) = nightlatch::replace(
         &state,
         &h.open(),
         "cache-key",
@@ -2893,7 +2899,7 @@ fn replace_leaves_expired_grants_unended_and_answering_expired() {
     assert!(expired["ended_at"].is_null());
     assert!(expired["end_reason"].is_null());
     let err =
-        deadbolt::redeem(&state, &h.open(), &short.token, &read_scope(), T0 + 120).unwrap_err();
+        nightlatch::redeem(&state, &h.open(), &short.token, &read_scope(), T0 + 120).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::Expired)),
         "{err}"
@@ -2906,9 +2912,9 @@ fn replace_records_one_entry_naming_the_new_incarnation() {
     let h = Harness::new();
     let state = dir.join("state.json");
     enroll_a(&h, &state);
-    deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
-    let before = deadbolt::audit(&state, &h.open(), T0).unwrap();
-    deadbolt::replace(
+    nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+    let before = nightlatch::audit(&state, &h.open(), T0).unwrap();
+    nightlatch::replace(
         &state,
         &h.open(),
         "cache-key",
@@ -2917,7 +2923,7 @@ fn replace_records_one_entry_naming_the_new_incarnation() {
         T0 + 10,
     )
     .unwrap();
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     assert_eq!(entries.len(), before.len() + 1);
     for (index, entry) in entries.iter().enumerate() {
         assert_eq!(entry.seq, index as u64 + 1);
@@ -2939,8 +2945,8 @@ fn a_failed_replace_leaves_the_credential_standing_and_redeeming() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let receipt =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
-    let err = deadbolt::replace(
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+    let err = nightlatch::replace(
         &state,
         &h.open(),
         "ghost",
@@ -2954,28 +2960,28 @@ fn a_failed_replace_leaves_the_credential_standing_and_redeeming() {
         err.to_string(),
         "replace refused, no credential named ghost stands"
     );
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     assert_eq!(entries.len(), 3);
     let refusal = &entries[2];
     assert_eq!(refusal.kind, "replace");
     assert_eq!(refusal.credential.as_deref(), Some("ghost"));
     assert_eq!(refusal.outcome, "refused, unknown credential");
-    deadbolt::enroll(&state, &h.open(), "gone", VALUE_C, &[read_scope()], T0 + 11).unwrap();
-    deadbolt::retire(&state, &h.open(), "gone", T0 + 12).unwrap();
-    let err = deadbolt::replace(&state, &h.open(), "gone", VALUE_B, &[read_scope()], T0 + 13)
+    nightlatch::enroll(&state, &h.open(), "gone", VALUE_C, &[read_scope()], T0 + 11).unwrap();
+    nightlatch::retire(&state, &h.open(), "gone", T0 + 12).unwrap();
+    let err = nightlatch::replace(&state, &h.open(), "gone", VALUE_B, &[read_scope()], T0 + 13)
         .unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
     assert_eq!(
         err.to_string(),
         "replace refused, no credential named gone stands"
     );
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     let last = entries.last().unwrap();
     assert_eq!(last.kind, "replace");
     assert_eq!(last.credential.as_deref(), Some("gone"));
     assert_eq!(last.outcome, "refused, unknown credential");
     assert_eq!(
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 20).unwrap(),
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 20).unwrap(),
         VALUE_A
     );
     let json = document_json(&h, &state);
@@ -3006,12 +3012,12 @@ fn replace_shape_errors_are_caller_errors_and_record_nothing() {
         ("cache-key", VALUE_B, vec![scope("bucket", "bad action")]),
     ];
     for (name, value, scopes) in &attempts {
-        let err = deadbolt::replace(&state, &h.open(), name, value, scopes, T0 + 1).unwrap_err();
+        let err = nightlatch::replace(&state, &h.open(), name, value, scopes, T0 + 1).unwrap_err();
         assert!(matches!(err, Error::Caller(_)), "{err}");
     }
-    let entries = deadbolt::audit(&state, &h.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0).unwrap();
     assert_eq!(entries.len(), 1);
-    let receipt = deadbolt::grant(
+    let receipt = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -3022,7 +3028,7 @@ fn replace_shape_errors_are_caller_errors_and_record_nothing() {
     )
     .unwrap();
     assert_eq!(
-        deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 3).unwrap(),
+        nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 3).unwrap(),
         VALUE_A
     );
 }
@@ -3034,7 +3040,7 @@ fn grants_carry_the_incarnation_they_were_minted_under() {
     let state = dir.join("state.json");
     enroll_a(&h, &state);
     let first =
-        deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+        nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
     let json = document_json(&h, &state);
     let grant = json["grants"]
         .as_array()
@@ -3043,7 +3049,7 @@ fn grants_carry_the_incarnation_they_were_minted_under() {
         .find(|grant| grant["id"] == first.grant_id)
         .unwrap();
     assert!(grant.get("incarnation").is_none());
-    deadbolt::replace(
+    nightlatch::replace(
         &state,
         &h.open(),
         "cache-key",
@@ -3052,7 +3058,7 @@ fn grants_carry_the_incarnation_they_were_minted_under() {
         T0 + 10,
     )
     .unwrap();
-    let second = deadbolt::grant(
+    let second = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -3091,7 +3097,7 @@ fn grants_carry_the_incarnation_they_were_minted_under() {
             "incarnation",
         ],
     );
-    deadbolt::replace(
+    nightlatch::replace(
         &state,
         &h.open(),
         "cache-key",
@@ -3113,7 +3119,7 @@ fn grants_carry_the_incarnation_they_were_minted_under() {
     assert_eq!(grant["ended_at"], T0 + 30);
     assert_eq!(grant["end_reason"], "retired");
     let err =
-        deadbolt::redeem(&state, &h.open(), &second.token, &read_scope(), T0 + 40).unwrap_err();
+        nightlatch::redeem(&state, &h.open(), &second.token, &read_scope(), T0 + 40).unwrap_err();
     assert!(
         matches!(err, Error::Redeem(RedeemRefusal::Revoked)),
         "{err}"
@@ -3126,7 +3132,7 @@ fn strict_reading_refuses_incarnation_variants() {
     let h = Harness::new();
     let base = dir.join("base.json");
     enroll_a(&h, &base);
-    deadbolt::grant(
+    nightlatch::grant(
         &base,
         &h.open(),
         "cache-key",
@@ -3142,7 +3148,7 @@ fn strict_reading_refuses_incarnation_variants() {
     set_mode(&plain, 0o600);
     // The control reads clean through the plaintext path, so each
     // refusal below is the staged mark and nothing else.
-    let control = deadbolt::audit(&plain, &h.creating(), T0 + 1).unwrap();
+    let control = nightlatch::audit(&plain, &h.creating(), T0 + 1).unwrap();
     assert_eq!(control.len(), 3);
 
     let mut variants: Vec<(String, String)> = Vec::new();
@@ -3168,7 +3174,7 @@ fn strict_reading_refuses_incarnation_variants() {
     let rdir = test_dir("incarnation-corrupt-replaced");
     let rstate = rdir.join("state.json");
     enroll_a(&h, &rstate);
-    deadbolt::replace(
+    nightlatch::replace(
         &rstate,
         &h.open(),
         "cache-key",
@@ -3177,7 +3183,7 @@ fn strict_reading_refuses_incarnation_variants() {
         T0 + 10,
     )
     .unwrap();
-    let live = deadbolt::grant(
+    let live = nightlatch::grant(
         &rstate,
         &h.open(),
         "cache-key",
@@ -3207,7 +3213,7 @@ fn strict_reading_refuses_incarnation_variants() {
     let pre_state = pre_dir.join("state.json");
     std::fs::write(&pre_state, &plain_text).unwrap();
     set_mode(&pre_state, 0o600);
-    assert!(deadbolt::audit(&pre_state, &h.creating(), T0 + 1).is_ok());
+    assert!(nightlatch::audit(&pre_state, &h.creating(), T0 + 1).is_ok());
 
     let mut doc = serde_json::from_str::<serde_json::Value>(&plain_text).unwrap();
     doc["credentials"][0]["incarnation"] = serde_json::json!(u64::MAX);
@@ -3225,9 +3231,9 @@ fn strict_reading_refuses_incarnation_variants() {
         if label == "a credential standing at the largest incarnation value" {
             // An honest document at the reader, which then refuses
             // its replacement in the words of DK-27.
-            let entries = deadbolt::audit(&vstate, &h.creating(), T0 + 1).unwrap();
+            let entries = nightlatch::audit(&vstate, &h.creating(), T0 + 1).unwrap();
             assert_eq!(entries.len(), 3, "{label}");
-            let err = deadbolt::replace(
+            let err = nightlatch::replace(
                 &vstate,
                 &h.open(),
                 "cache-key",
@@ -3242,15 +3248,15 @@ fn strict_reading_refuses_incarnation_variants() {
                 "replace refused, the credential named cache-key stands at the last incarnation",
                 "{label}"
             );
-            let entries = deadbolt::audit(&vstate, &h.open(), T0 + 3).unwrap();
+            let entries = nightlatch::audit(&vstate, &h.open(), T0 + 3).unwrap();
             let last = entries.last().unwrap();
             assert_eq!(last.kind, "replace");
             assert_eq!(last.outcome, "refused, incarnation exhausted");
             continue;
         }
-        let err = deadbolt::audit(&vstate, &h.open(), T0).unwrap_err();
+        let err = nightlatch::audit(&vstate, &h.open(), T0).unwrap_err();
         assert!(matches!(err, Error::Corrupt(_)), "{label}: {err}");
-        let err = deadbolt::grant(&vstate, &h.open(), "cache-key", &read_scope(), 60, None, T0)
+        let err = nightlatch::grant(&vstate, &h.open(), "cache-key", &read_scope(), 60, None, T0)
             .unwrap_err();
         assert!(matches!(err, Error::Corrupt(_)), "{label}: {err}");
         assert_eq!(state_text(&vstate), *text, "{label}");
@@ -3263,10 +3269,10 @@ fn pre_mark_documents_read_at_incarnation_one_and_render_without_the_key() {
     let h = Harness::new();
     let state = dir.join("state.json");
     enroll_a(&h, &state);
-    deadbolt::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
+    nightlatch::grant(&state, &h.open(), "cache-key", &read_scope(), 600, None, T0).unwrap();
     let text = document_text(&h, &state);
     assert!(!text.contains("incarnation"), "{text}");
-    let (ended, stood_up) = deadbolt::replace(
+    let (ended, stood_up) = nightlatch::replace(
         &state,
         &h.open(),
         "cache-key",
@@ -3286,7 +3292,7 @@ fn pre_mark_documents_read_at_incarnation_one_and_render_without_the_key() {
     let plain_dir = test_dir("pre-mark-plain");
     let source = plain_dir.join("source.json");
     enroll_a(&h, &source);
-    let token_receipt = deadbolt::grant(
+    let token_receipt = nightlatch::grant(
         &source,
         &h.open(),
         "cache-key",
@@ -3301,13 +3307,13 @@ fn pre_mark_documents_read_at_incarnation_one_and_render_without_the_key() {
     let plain = plain_dir.join("plain.json");
     std::fs::write(&plain, &plain_text).unwrap();
     set_mode(&plain, 0o600);
-    let entries = deadbolt::audit(&plain, &h.creating(), T0 + 10).unwrap();
+    let entries = nightlatch::audit(&plain, &h.creating(), T0 + 10).unwrap();
     let kinds: Vec<&str> = entries.iter().map(|e| e.kind.as_str()).collect();
     assert_eq!(kinds, ["enroll", "grant", "adopt"]);
     let adopted_text = document_text(&h, &plain);
     assert!(!adopted_text.contains("incarnation"), "{adopted_text}");
     assert_eq!(
-        deadbolt::redeem(
+        nightlatch::redeem(
             &plain,
             &h.open(),
             &token_receipt.token,
@@ -3317,7 +3323,7 @@ fn pre_mark_documents_read_at_incarnation_one_and_render_without_the_key() {
         .unwrap(),
         VALUE_A
     );
-    let (_ended, stood_up) = deadbolt::replace(
+    let (_ended, stood_up) = nightlatch::replace(
         &plain,
         &h.open(),
         "cache-key",
@@ -3443,10 +3449,10 @@ fn replace_retire_and_enroll_again_leaves_the_store_readable() {
     let h = Harness::new();
     let state = dir.join("state.json");
     enroll_a(&h, &state);
-    deadbolt::enroll(&state, &h.open(), "other-key", VALUE_C, &[read_scope()], T0).unwrap();
+    nightlatch::enroll(&state, &h.open(), "other-key", VALUE_C, &[read_scope()], T0).unwrap();
     let other_receipt =
-        deadbolt::grant(&state, &h.open(), "other-key", &read_scope(), 600, None, T0).unwrap();
-    let (_ended, stood_up) = deadbolt::replace(
+        nightlatch::grant(&state, &h.open(), "other-key", &read_scope(), 600, None, T0).unwrap();
+    let (_ended, stood_up) = nightlatch::replace(
         &state,
         &h.open(),
         "cache-key",
@@ -3456,7 +3462,7 @@ fn replace_retire_and_enroll_again_leaves_the_store_readable() {
     )
     .unwrap();
     assert_eq!(stood_up, 2);
-    let receipt = deadbolt::grant(
+    let receipt = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -3466,9 +3472,9 @@ fn replace_retire_and_enroll_again_leaves_the_store_readable() {
         T0 + 20,
     )
     .unwrap();
-    let ended = deadbolt::retire(&state, &h.open(), "cache-key", T0 + 30).unwrap();
+    let ended = nightlatch::retire(&state, &h.open(), "cache-key", T0 + 30).unwrap();
     assert_eq!(ended, 1);
-    deadbolt::enroll(
+    nightlatch::enroll(
         &state,
         &h.open(),
         "cache-key",
@@ -3481,7 +3487,7 @@ fn replace_retire_and_enroll_again_leaves_the_store_readable() {
     // carrying incarnation 2 and the standing credential at 1.
     // This pin fails against any reader that caps a non live
     // grant at the standing incarnation of its credential.
-    let entries = deadbolt::audit(&state, &h.open(), T0 + 50).unwrap();
+    let entries = nightlatch::audit(&state, &h.open(), T0 + 50).unwrap();
     for (index, entry) in entries.iter().enumerate() {
         assert_eq!(entry.seq, index as u64 + 1);
     }
@@ -3509,7 +3515,7 @@ fn replace_retire_and_enroll_again_leaves_the_store_readable() {
     assert_eq!(ended_grant["ended_at"], T0 + 30);
     assert_eq!(ended_grant["end_reason"], "retired");
     assert_eq!(
-        deadbolt::redeem(
+        nightlatch::redeem(
             &state,
             &h.open(),
             &other_receipt.token,
@@ -3519,7 +3525,7 @@ fn replace_retire_and_enroll_again_leaves_the_store_readable() {
         .unwrap(),
         VALUE_C
     );
-    let fresh = deadbolt::grant(
+    let fresh = nightlatch::grant(
         &state,
         &h.open(),
         "cache-key",
@@ -3530,7 +3536,7 @@ fn replace_retire_and_enroll_again_leaves_the_store_readable() {
     )
     .unwrap();
     assert_eq!(
-        deadbolt::redeem(&state, &h.open(), &fresh.token, &read_scope(), T0 + 71).unwrap(),
+        nightlatch::redeem(&state, &h.open(), &fresh.token, &read_scope(), T0 + 71).unwrap(),
         VALUE_D
     );
 }
@@ -3555,8 +3561,8 @@ mod audit_r3_dka8 {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use deadbolt::custody::FixtureCustody;
-    use deadbolt::{PassphraseSource, Route, Scope, Unlock, Zeroizing};
+    use nightlatch::custody::FixtureCustody;
+    use nightlatch::{PassphraseSource, Route, Scope, Unlock, Zeroizing};
 
     const VALUE: &str = "SYNTHETIC-TEST-VALUE-quiet-foxglove-7341";
     const PASSPHRASE: &str = "SYNTHETIC-TEST-VALUE-copper-lantern-9911";
@@ -3567,7 +3573,7 @@ mod audit_r3_dka8 {
     fn test_dir(tag: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!(
-            "deadbolt-audit-r3-dka8-test-{}-{tag}-{n}",
+            "nightlatch-audit-r3-dka8-test-{}-{tag}-{n}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -3602,14 +3608,14 @@ mod audit_r3_dka8 {
             custody: &custody,
             passphrase: &supply,
         };
-        deadbolt::enroll(&state, &creating, "cache-key", VALUE, &[read_scope()], T0).unwrap();
+        nightlatch::enroll(&state, &creating, "cache-key", VALUE, &[read_scope()], T0).unwrap();
         let opening = Unlock {
             route: None,
             custody: &custody,
             passphrase: &supply,
         };
         let receipt =
-            deadbolt::grant(&state, &opening, "cache-key", &read_scope(), 600, None, T0).unwrap();
+            nightlatch::grant(&state, &opening, "cache-key", &read_scope(), 600, None, T0).unwrap();
         let rendered = format!("{receipt:?}");
         assert!(
             !rendered.contains(&receipt.token),
@@ -3634,7 +3640,7 @@ mod audit_r3_dka9 {
     //! Audit Round 3 pins for finding DK-A9: neither binary panics
     //! on an argument that is not valid Unicode text. Each answers
     //! through its standing one line error surface at the caller
-    //! error exit, the deadbolt command line with its error line at
+    //! error exit, the nightlatch command line with its error line at
     //! exit 2 under DK-13 and the codepoint scanner with its scan
     //! error line at exit 2, where the argument collection of the
     //! standard library panicked and exited 101 before.
@@ -3662,7 +3668,7 @@ mod audit_r3_dka9 {
 
     #[test]
     fn the_command_line_answers_a_non_unicode_argument_as_a_caller_error() {
-        let output = Command::new(env!("CARGO_BIN_EXE_deadbolt"))
+        let output = Command::new(env!("CARGO_BIN_EXE_nightlatch"))
             .arg("--state")
             .arg(non_unicode_argument())
             .arg("audit")
@@ -3703,7 +3709,7 @@ mod audit_r5_dka23 {
     //! Audit Round 5 pins for finding DK-A23: neither binary panics
     //! when a write to its standing output fails. Each answers
     //! through its standing one line error surface at the filesystem
-    //! exit, the deadbolt command line with its error line at exit 2
+    //! exit, the nightlatch command line with its error line at exit 2
     //! under DK-13 and the codepoint scanner with its scan error line
     //! at exit 2, where print! and println! panicked and exited 101
     //! before. A caller error whose own error line cannot be written
@@ -3729,7 +3735,7 @@ mod audit_r5_dka23 {
     fn test_dir(tag: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!(
-            "deadbolt-audit-r5-dka23-test-{}-{tag}-{n}",
+            "nightlatch-audit-r5-dka23-test-{}-{tag}-{n}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -3769,10 +3775,10 @@ mod audit_r5_dka23 {
         stderr: String,
     }
 
-    fn run_deadbolt(args: &[&str], stdout: Stdio, stderr: Stdio) -> CliOutput {
-        let output = Command::new(env!("CARGO_BIN_EXE_deadbolt"))
+    fn run_nightlatch(args: &[&str], stdout: Stdio, stderr: Stdio) -> CliOutput {
+        let output = Command::new(env!("CARGO_BIN_EXE_nightlatch"))
             .args(args)
-            .env("DEADBOLT_PASSPHRASE", PASSPHRASE)
+            .env("NIGHTLATCH_PASSPHRASE", PASSPHRASE)
             .stdout(stdout)
             .stderr(stderr)
             .output()
@@ -3876,7 +3882,7 @@ mod audit_r5_dka23 {
         let value_path = dir.join("value.txt");
         std::fs::write(&value_path, format!("{VALUE}\n")).unwrap();
         let value_arg = value_path.to_string_lossy().into_owned();
-        let out = run_deadbolt(
+        let out = run_nightlatch(
             &[
                 "--state",
                 &state_arg,
@@ -3905,7 +3911,7 @@ mod audit_r5_dka23 {
         // The act itself succeeded and the store stands; only its
         // report failed, and the audit read shows the enroll alone.
         assert!(state.exists());
-        let audit = run_deadbolt(
+        let audit = run_nightlatch(
             &["--state", &state_arg, "audit"],
             Stdio::piped(),
             Stdio::piped(),
@@ -3928,7 +3934,7 @@ mod audit_r5_dka23 {
         // standard error standing on /dev/full the error line cannot
         // be written, and the exit code still stands at 2, where the
         // panic on the error write exited 101 before the fix.
-        let out = run_deadbolt(
+        let out = run_nightlatch(
             &[
                 "--state",
                 &state_arg,
@@ -4057,7 +4063,7 @@ mod audit_r5_dka25 {
     fn test_dir(tag: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!(
-            "deadbolt-audit-r5-dka25-test-{}-{tag}-{n}",
+            "nightlatch-audit-r5-dka25-test-{}-{tag}-{n}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -4072,9 +4078,9 @@ mod audit_r5_dka25 {
     }
 
     fn run_cli(args: &[&str]) -> CliOutput {
-        let output = Command::new(env!("CARGO_BIN_EXE_deadbolt"))
+        let output = Command::new(env!("CARGO_BIN_EXE_nightlatch"))
             .args(args)
-            .env("DEADBOLT_PASSPHRASE", PASSPHRASE)
+            .env("NIGHTLATCH_PASSPHRASE", PASSPHRASE)
             .output()
             .unwrap();
         CliOutput {
@@ -4187,7 +4193,7 @@ mod audit_r9_dka10 {
     fn test_dir(tag: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!(
-            "deadbolt-audit-r9-dka10-test-{}-{tag}-{n}",
+            "nightlatch-audit-r9-dka10-test-{}-{tag}-{n}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -4202,9 +4208,9 @@ mod audit_r9_dka10 {
     }
 
     fn run_cli_pp(args: &[&str]) -> CliOutput {
-        let output = Command::new(env!("CARGO_BIN_EXE_deadbolt"))
+        let output = Command::new(env!("CARGO_BIN_EXE_nightlatch"))
             .args(args)
-            .env("DEADBOLT_PASSPHRASE", CLI_PASSPHRASE)
+            .env("NIGHTLATCH_PASSPHRASE", CLI_PASSPHRASE)
             .output()
             .unwrap();
         CliOutput {
@@ -4359,7 +4365,7 @@ mod audit_r9_dka35 {
 
     use std::error::Error as _;
 
-    use deadbolt::{Error, RedeemRefusal};
+    use nightlatch::{Error, RedeemRefusal};
 
     #[test]
     fn the_io_variant_answers_its_carried_error_as_its_source() {
@@ -4435,7 +4441,7 @@ mod audit_r13_dka39 {
     fn test_dir(tag: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!(
-            "deadbolt-audit-r13-dka39-test-{}-{tag}-{n}",
+            "nightlatch-audit-r13-dka39-test-{}-{tag}-{n}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -4450,9 +4456,9 @@ mod audit_r13_dka39 {
     }
 
     fn run_cli_pp(args: &[&str]) -> CliOutput {
-        let output = Command::new(env!("CARGO_BIN_EXE_deadbolt"))
+        let output = Command::new(env!("CARGO_BIN_EXE_nightlatch"))
             .args(args)
-            .env("DEADBOLT_PASSPHRASE", CLI_PASSPHRASE)
+            .env("NIGHTLATCH_PASSPHRASE", CLI_PASSPHRASE)
             .output()
             .unwrap();
         CliOutput {
@@ -4627,8 +4633,8 @@ mod audit_r41_dka49 {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
 
-    use deadbolt::custody::{CustodyError, CustodyLoad, FixtureCustody, KeyCustody, StoreKey};
-    use deadbolt::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
+    use nightlatch::custody::{CustodyError, CustodyLoad, FixtureCustody, KeyCustody, StoreKey};
+    use nightlatch::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
 
     const VALUE: &str = "SYNTHETIC-TEST-VALUE-quiet-foxglove-7341";
     const PASSPHRASE: &str = "SYNTHETIC-TEST-VALUE-copper-lantern-9911";
@@ -4639,7 +4645,7 @@ mod audit_r41_dka49 {
     fn test_dir(tag: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!(
-            "deadbolt-audit-r41-dka49-test-{}-{tag}-{n}",
+            "nightlatch-audit-r41-dka49-test-{}-{tag}-{n}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -4719,7 +4725,7 @@ mod audit_r41_dka49 {
             custody,
             passphrase: &supply,
         };
-        deadbolt::enroll(&state, &creating, "cache-key", VALUE, &[read_scope()], T0).unwrap();
+        nightlatch::enroll(&state, &creating, "cache-key", VALUE, &[read_scope()], T0).unwrap();
         state
     }
 
@@ -4745,7 +4751,7 @@ mod audit_r41_dka49 {
         let dir = test_dir("control");
         let custody = SabotageOnLoadCustody::new(dir.clone());
         let state = keychain_store(&custody, &dir);
-        let err = deadbolt::grant(
+        let err = nightlatch::grant(
             &state,
             &open(&custody),
             "ghost",
@@ -4760,7 +4766,7 @@ mod audit_r41_dka49 {
             format!("{err}"),
             "grant refused, no credential named ghost stands"
         );
-        let entries = deadbolt::audit(&state, &open(&custody), T0).unwrap();
+        let entries = nightlatch::audit(&state, &open(&custody), T0).unwrap();
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[1].kind, "grant");
         assert_eq!(entries[1].outcome, "refused, unknown credential");
@@ -4772,7 +4778,7 @@ mod audit_r41_dka49 {
         let custody = SabotageOnLoadCustody::new(dir.clone());
         let state = keychain_store(&custody, &dir);
         custody.arm();
-        let err = deadbolt::grant(
+        let err = nightlatch::grant(
             &state,
             &open(&custody),
             "ghost",
@@ -4800,7 +4806,7 @@ mod audit_r41_dka49 {
         let custody = SabotageOnLoadCustody::new(dir.clone());
         let state = keychain_store(&custody, &dir);
         custody.arm();
-        let err = deadbolt::redeem(&state, &open(&custody), &"0".repeat(64), &read_scope(), T0)
+        let err = nightlatch::redeem(&state, &open(&custody), &"0".repeat(64), &read_scope(), T0)
             .unwrap_err();
         assert!(matches!(err, Error::Io(_)), "{err}");
         assert!(!matches!(err, Error::Redeem(_)), "{err}");
@@ -4850,8 +4856,8 @@ mod audit_r48_dka50 {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use deadbolt::custody::FixtureCustody;
-    use deadbolt::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
+    use nightlatch::custody::FixtureCustody;
+    use nightlatch::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
 
     const VALUE_A: &str = "SYNTHETIC-TEST-VALUE-alpha-0001";
     const VALUE_B: &str = "SYNTHETIC-TEST-VALUE-beta-0002";
@@ -4865,7 +4871,7 @@ mod audit_r48_dka50 {
     fn test_dir(tag: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!(
-            "deadbolt-audit-r48-{}-{tag}-{n}",
+            "nightlatch-audit-r48-{}-{tag}-{n}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -4922,7 +4928,7 @@ mod audit_r48_dka50 {
     }
 
     fn enroll_a(ctx: &Ctx, state: &Path) {
-        deadbolt::enroll(
+        nightlatch::enroll(
             state,
             &ctx.creating(),
             "cache-key",
@@ -4934,7 +4940,7 @@ mod audit_r48_dka50 {
     }
 
     fn audit_kinds(ctx: &Ctx, state: &Path) -> Vec<String> {
-        deadbolt::audit(state, &ctx.open(), T0)
+        nightlatch::audit(state, &ctx.open(), T0)
             .unwrap()
             .iter()
             .map(|entry| entry.kind.clone())
@@ -4951,7 +4957,7 @@ mod audit_r48_dka50 {
         let ctx = Ctx::new();
         let state = dir.join("state.json");
         enroll_a(&ctx, &state);
-        let receipt = deadbolt::grant(
+        let receipt = nightlatch::grant(
             &state,
             &ctx.open(),
             "cache-key",
@@ -4963,10 +4969,11 @@ mod audit_r48_dka50 {
         .unwrap();
         assert_eq!(receipt.expires_at, T0 + 100);
         assert_eq!(
-            deadbolt::redeem(&state, &ctx.open(), &receipt.token, &read_scope(), T0 + 50).unwrap(),
+            nightlatch::redeem(&state, &ctx.open(), &receipt.token, &read_scope(), T0 + 50)
+                .unwrap(),
             VALUE_A
         );
-        let (ended, stood_up) = deadbolt::replace(
+        let (ended, stood_up) = nightlatch::replace(
             &state,
             &ctx.open(),
             "cache-key",
@@ -4977,7 +4984,7 @@ mod audit_r48_dka50 {
         .unwrap();
         assert_eq!(ended, 0);
         assert_eq!(stood_up, 2);
-        let fresh = deadbolt::grant(
+        let fresh = nightlatch::grant(
             &state,
             &ctx.open(),
             "cache-key",
@@ -4988,7 +4995,7 @@ mod audit_r48_dka50 {
         )
         .unwrap();
         assert_eq!(
-            deadbolt::redeem(&state, &ctx.open(), &fresh.token, &read_scope(), T0 + 131).unwrap(),
+            nightlatch::redeem(&state, &ctx.open(), &fresh.token, &read_scope(), T0 + 131).unwrap(),
             VALUE_B
         );
     }
@@ -5005,7 +5012,7 @@ mod audit_r48_dka50 {
         let ctx = Ctx::new();
         let state = dir.join("state.json");
         enroll_a(&ctx, &state);
-        let receipt = deadbolt::grant(
+        let receipt = nightlatch::grant(
             &state,
             &ctx.open(),
             "cache-key",
@@ -5015,7 +5022,7 @@ mod audit_r48_dka50 {
             T0,
         )
         .unwrap();
-        let (ended, stood_up) = deadbolt::replace(
+        let (ended, stood_up) = nightlatch::replace(
             &state,
             &ctx.open(),
             "cache-key",
@@ -5027,7 +5034,7 @@ mod audit_r48_dka50 {
         assert_eq!(ended, 0);
         assert_eq!(stood_up, 2);
         let before = std::fs::read(&state).unwrap();
-        let err = deadbolt::redeem(&state, &ctx.open(), &receipt.token, &read_scope(), T0 + 50)
+        let err = nightlatch::redeem(&state, &ctx.open(), &receipt.token, &read_scope(), T0 + 50)
             .unwrap_err();
         assert!(matches!(err, Error::Corrupt(_)), "{err}");
         assert_eq!(err.to_string(), FALLBACK_WORDING);
@@ -5046,7 +5053,7 @@ mod audit_r48_dka50 {
         let ctx = Ctx::new();
         let state = dir.join("state.json");
         enroll_a(&ctx, &state);
-        let receipt = deadbolt::grant(
+        let receipt = nightlatch::grant(
             &state,
             &ctx.open(),
             "cache-key",
@@ -5056,10 +5063,10 @@ mod audit_r48_dka50 {
             T0,
         )
         .unwrap();
-        let ended = deadbolt::retire(&state, &ctx.open(), "cache-key", T0 + 120).unwrap();
+        let ended = nightlatch::retire(&state, &ctx.open(), "cache-key", T0 + 120).unwrap();
         assert_eq!(ended, 0);
         let before = std::fs::read(&state).unwrap();
-        let err = deadbolt::redeem(&state, &ctx.open(), &receipt.token, &read_scope(), T0 + 50)
+        let err = nightlatch::redeem(&state, &ctx.open(), &receipt.token, &read_scope(), T0 + 50)
             .unwrap_err();
         assert!(matches!(err, Error::Corrupt(_)), "{err}");
         assert_eq!(err.to_string(), FALLBACK_WORDING);
@@ -5079,10 +5086,10 @@ mod dk28_status_rekey_and_cli {
         common, document_json, enroll_a, read_scope, scope, set_mode, state_text, test_dir,
         Harness, CLI_PASSPHRASE, STORE_PASSPHRASE, T0, VALUE_A, VALUE_B, VALUE_C,
     };
-    use deadbolt::custody::{
+    use nightlatch::custody::{
         derive_key, CustodyError, CustodyLoad, FixtureCustody, KeyCustody, StoreKey,
     };
-    use deadbolt::{
+    use nightlatch::{
         CredentialSummary, Error, GrantStatus, GrantSummary, PassphraseSource, Route, StoreStatus,
         Unlock, Zeroizing,
     };
@@ -5198,13 +5205,13 @@ mod dk28_status_rekey_and_cli {
         let missing = dir.join("missing.json");
 
         // Instant validation runs before opening the store.
-        let bad_now = deadbolt::status(&missing, &h.open(), -1).unwrap_err();
+        let bad_now = nightlatch::status(&missing, &h.open(), -1).unwrap_err();
         assert!(matches!(bad_now, Error::Caller(_)), "{bad_now}");
         assert!(!missing.exists());
         assert!(!dir.join("missing.json.lock").exists());
 
         // Missing store refuses without creating a state file.
-        let absent = deadbolt::status(&missing, &h.open(), T0).unwrap_err();
+        let absent = nightlatch::status(&missing, &h.open(), T0).unwrap_err();
         assert!(matches!(absent, Error::Refusal(_)), "{absent}");
         assert_eq!(
             absent.to_string(),
@@ -5216,7 +5223,7 @@ mod dk28_status_rekey_and_cli {
         let plain_dir = test_dir("dk28-status-plain");
         let plain_state = plain_dir.join("state.json");
         let plain_doc = serde_json::json!({
-            "format": "deadbolt-state/1",
+            "format": "nightlatch-state/1",
             "credentials": [
                 {
                     "name": "legacy-key",
@@ -5241,16 +5248,16 @@ mod dk28_status_rekey_and_cli {
         });
         std::fs::write(&plain_state, format!("{plain_doc}\n")).unwrap();
         set_mode(&plain_state, 0o600);
-        let adopted_status = deadbolt::status(&plain_state, &h.creating(), T0 + 5).unwrap();
+        let adopted_status = nightlatch::status(&plain_state, &h.creating(), T0 + 5).unwrap();
         assert_eq!(adopted_status.route, Route::Keychain);
         assert_eq!(adopted_status.store.len(), 64);
         assert_eq!(adopted_status.audit_entries, 2);
-        assert!(state_text(&plain_state).contains("deadbolt-envelope/1"));
+        assert!(state_text(&plain_state).contains("nightlatch-envelope/1"));
 
         // Populated sealed store across live, expired, retired, revoked, and cutoff grants.
         let state = dir.join("state.json");
         enroll_a(&h, &state);
-        let g_inc1 = deadbolt::grant(
+        let g_inc1 = nightlatch::grant(
             &state,
             &h.open(),
             "cache-key",
@@ -5260,7 +5267,7 @@ mod dk28_status_rekey_and_cli {
             T0 + 1,
         )
         .unwrap();
-        deadbolt::replace(
+        nightlatch::replace(
             &state,
             &h.open(),
             "cache-key",
@@ -5269,7 +5276,7 @@ mod dk28_status_rekey_and_cli {
             T0 + 10,
         )
         .unwrap();
-        let g_live = deadbolt::grant(
+        let g_live = nightlatch::grant(
             &state,
             &h.open(),
             "cache-key",
@@ -5279,7 +5286,7 @@ mod dk28_status_rekey_and_cli {
             T0 + 20,
         )
         .unwrap();
-        deadbolt::enroll(
+        nightlatch::enroll(
             &state,
             &h.open(),
             "db-key",
@@ -5288,7 +5295,7 @@ mod dk28_status_rekey_and_cli {
             T0 + 30,
         )
         .unwrap();
-        let g_rev = deadbolt::grant(
+        let g_rev = nightlatch::grant(
             &state,
             &h.open(),
             "db-key",
@@ -5298,8 +5305,8 @@ mod dk28_status_rekey_and_cli {
             T0 + 31,
         )
         .unwrap();
-        deadbolt::revoke(&state, &h.open(), &g_rev.grant_id, T0 + 32).unwrap();
-        let g_cut = deadbolt::grant(
+        nightlatch::revoke(&state, &h.open(), &g_rev.grant_id, T0 + 32).unwrap();
+        let g_cut = nightlatch::grant(
             &state,
             &h.open(),
             "db-key",
@@ -5309,13 +5316,14 @@ mod dk28_status_rekey_and_cli {
             T0 + 33,
         )
         .unwrap();
-        deadbolt::cutoff(&state, &h.open(), "run-cut", T0 + 34).unwrap();
+        nightlatch::cutoff(&state, &h.open(), "run-cut", T0 + 34).unwrap();
 
         let before_bytes = std::fs::read(&state).unwrap();
-        let snap_live: StoreStatus = deadbolt::status(&state, &h.open(), T0 + 119).unwrap();
-        let snap_expired: StoreStatus = deadbolt::status(&state, &h.open(), T0 + 120).unwrap();
-        let snap_at_ended_exp: StoreStatus = deadbolt::status(&state, &h.open(), T0 + 301).unwrap();
-        let snap_past_all: StoreStatus = deadbolt::status(&state, &h.open(), T0 + 600).unwrap();
+        let snap_live: StoreStatus = nightlatch::status(&state, &h.open(), T0 + 119).unwrap();
+        let snap_expired: StoreStatus = nightlatch::status(&state, &h.open(), T0 + 120).unwrap();
+        let snap_at_ended_exp: StoreStatus =
+            nightlatch::status(&state, &h.open(), T0 + 301).unwrap();
+        let snap_past_all: StoreStatus = nightlatch::status(&state, &h.open(), T0 + 600).unwrap();
         let after_bytes = std::fs::read(&state).unwrap();
         assert_eq!(
             before_bytes, after_bytes,
@@ -5443,7 +5451,7 @@ mod dk28_status_rekey_and_cli {
 
         // Instant and current-route validation before opening.
         assert!(matches!(
-            deadbolt::rekey(
+            nightlatch::rekey(
                 &missing,
                 &h.open(),
                 Route::Passphrase,
@@ -5456,7 +5464,7 @@ mod dk28_status_rekey_and_cli {
         assert!(!dir.join("missing.json.lock").exists());
 
         assert!(matches!(
-            deadbolt::rekey(
+            nightlatch::rekey(
                 &missing,
                 &h.creating(),
                 Route::Passphrase,
@@ -5468,7 +5476,7 @@ mod dk28_status_rekey_and_cli {
         assert!(!dir.join("missing.json.lock").exists());
 
         // Missing store refusal.
-        let miss_err = deadbolt::rekey(
+        let miss_err = nightlatch::rekey(
             &missing,
             &h.open(),
             Route::Passphrase,
@@ -5486,11 +5494,11 @@ mod dk28_status_rekey_and_cli {
         // Unsealed plaintext store refuses as Caller naming adoption first without modifying disk.
         let plain = dir.join("plain.json");
         let plain_text =
-            "{\"format\":\"deadbolt-state/1\",\"credentials\":[],\"grants\":[],\"audit\":[]}\n";
+            "{\"format\":\"nightlatch-state/1\",\"credentials\":[],\"grants\":[],\"audit\":[]}\n";
         std::fs::write(&plain, plain_text).unwrap();
         set_mode(&plain, 0o600);
         let plain_err =
-            deadbolt::rekey(&plain, &h.open(), Route::Keychain, &AbsentPass, T0).unwrap_err();
+            nightlatch::rekey(&plain, &h.open(), Route::Keychain, &AbsentPass, T0).unwrap_err();
         assert!(matches!(plain_err, Error::Caller(_)), "{plain_err}");
         assert!(plain_err.to_string().contains("adoption"), "{plain_err}");
         assert_eq!(state_text(&plain), plain_text);
@@ -5498,7 +5506,7 @@ mod dk28_status_rekey_and_cli {
         // Stand up a keychain store with one credential and one live grant.
         let state = dir.join("state.json");
         enroll_a(&h, &state);
-        let receipt = deadbolt::grant(
+        let receipt = nightlatch::grant(
             &state,
             &h.open(),
             "cache-key",
@@ -5508,7 +5516,7 @@ mod dk28_status_rekey_and_cli {
             T0 + 1,
         )
         .unwrap();
-        let initial_status = deadbolt::status(&state, &h.open(), T0 + 2).unwrap();
+        let initial_status = nightlatch::status(&state, &h.open(), T0 + 2).unwrap();
         let kc_store_1 = initial_status.store.clone();
         assert!(matches!(
             h.custody.load_key(&kc_store_1),
@@ -5523,7 +5531,7 @@ mod dk28_status_rekey_and_cli {
             &StaticPass(b""),
             &StaticPass(&overlong),
         ] {
-            let err = deadbolt::rekey(&state, &h.open(), Route::Passphrase, bad_pass, T0 + 3)
+            let err = nightlatch::rekey(&state, &h.open(), Route::Passphrase, bad_pass, T0 + 3)
                 .unwrap_err();
             assert!(matches!(err, Error::Caller(_)), "{err}");
         }
@@ -5543,7 +5551,7 @@ mod dk28_status_rekey_and_cli {
             custody: &failing_custody,
             passphrase: &AbsentPass,
         };
-        let fail_err = deadbolt::rekey(
+        let fail_err = nightlatch::rekey(
             &state,
             &failing_unlock,
             Route::Keychain,
@@ -5590,7 +5598,7 @@ mod dk28_status_rekey_and_cli {
             let ro_state = ro_dir.join("state.json");
             let ro_h = Harness::new();
             enroll_a(&ro_h, &ro_state);
-            let orig_id = deadbolt::status(&ro_state, &ro_h.open(), T0 + 1)
+            let orig_id = nightlatch::status(&ro_state, &ro_h.open(), T0 + 1)
                 .unwrap()
                 .store;
             let orig_bytes = std::fs::read(&ro_state).unwrap();
@@ -5605,9 +5613,9 @@ mod dk28_status_rekey_and_cli {
                 passphrase: &AbsentPass,
             };
             // Acquire lock file ahead of making directory read-only so Session::open succeeds and publish_sealed fails on temp creation.
-            let _ = deadbolt::status(&ro_state, &ro_h.open(), T0 + 1).unwrap();
+            let _ = nightlatch::status(&ro_state, &ro_h.open(), T0 + 1).unwrap();
             std::fs::set_permissions(&ro_dir, std::fs::Permissions::from_mode(0o500)).unwrap();
-            let pub_err = deadbolt::rekey(
+            let pub_err = nightlatch::rekey(
                 &ro_state,
                 &track_unlock,
                 Route::Keychain,
@@ -5634,7 +5642,7 @@ mod dk28_status_rekey_and_cli {
 
         // First pair moves keychain to passphrase.
         let p1 = StaticPass(NEW_PASS_1.as_bytes());
-        let from_1 = deadbolt::rekey(&state, &h.open(), Route::Passphrase, &p1, T0 + 10).unwrap();
+        let from_1 = nightlatch::rekey(&state, &h.open(), Route::Passphrase, &p1, T0 + 10).unwrap();
         assert_eq!(from_1, Route::Keychain);
         assert!(matches!(
             h.custody.load_key(&kc_store_1),
@@ -5650,21 +5658,21 @@ mod dk28_status_rekey_and_cli {
             custody: &h.custody,
             passphrase: &p1,
         };
-        let st_1 = deadbolt::status(&state, &u_p1, T0 + 11).unwrap();
+        let st_1 = nightlatch::status(&state, &u_p1, T0 + 11).unwrap();
         assert_eq!(st_1.route, Route::Passphrase);
         assert_ne!(st_1.store, kc_store_1);
         assert_eq!(
-            deadbolt::redeem(&state, &u_p1, &receipt.token, &read_scope(), T0 + 12).unwrap(),
+            nightlatch::redeem(&state, &u_p1, &receipt.token, &read_scope(), T0 + 12).unwrap(),
             VALUE_A
         );
 
         // Second pair moves passphrase to passphrase, rotating passphrase and salt.
         let p2 = StaticPass(NEW_PASS_2.as_bytes());
         let env_before_p2: serde_json::Value = serde_json::from_str(&state_text(&state)).unwrap();
-        let from_2 = deadbolt::rekey(&state, &u_p1, Route::Passphrase, &p2, T0 + 20).unwrap();
+        let from_2 = nightlatch::rekey(&state, &u_p1, Route::Passphrase, &p2, T0 + 20).unwrap();
         assert_eq!(from_2, Route::Passphrase);
         // Old passphrase now fails authentication.
-        let old_p1_err = deadbolt::status(&state, &u_p1, T0 + 21).unwrap_err();
+        let old_p1_err = nightlatch::status(&state, &u_p1, T0 + 21).unwrap_err();
         assert!(matches!(old_p1_err, Error::Refusal(_)), "{old_p1_err}");
         assert!(old_p1_err.to_string().contains("key did not open it"));
         let u_p2 = Unlock {
@@ -5683,9 +5691,9 @@ mod dk28_status_rekey_and_cli {
 
         // Third pair moves passphrase to keychain without consulting target passphrase.
         let from_3 =
-            deadbolt::rekey(&state, &u_p2, Route::Keychain, &PanickingPass, T0 + 30).unwrap();
+            nightlatch::rekey(&state, &u_p2, Route::Keychain, &PanickingPass, T0 + 30).unwrap();
         assert_eq!(from_3, Route::Passphrase);
-        let st_3 = deadbolt::status(&state, &h.open(), T0 + 31).unwrap();
+        let st_3 = nightlatch::status(&state, &h.open(), T0 + 31).unwrap();
         assert_eq!(st_3.route, Route::Keychain);
         let kc_store_3 = st_3.store.clone();
         assert!(matches!(
@@ -5699,19 +5707,19 @@ mod dk28_status_rekey_and_cli {
 
         // Fourth pair moves keychain to keychain, rotating key and store_id and deleting prior entry.
         let from_4 =
-            deadbolt::rekey(&state, &h.open(), Route::Keychain, &PanickingPass, T0 + 40).unwrap();
+            nightlatch::rekey(&state, &h.open(), Route::Keychain, &PanickingPass, T0 + 40).unwrap();
         assert_eq!(from_4, Route::Keychain);
         assert!(matches!(
             h.custody.load_key(&kc_store_3),
             CustodyLoad::Absent
         ));
-        let st_4 = deadbolt::status(&state, &h.open(), T0 + 41).unwrap();
+        let st_4 = nightlatch::status(&state, &h.open(), T0 + 41).unwrap();
         assert_ne!(st_4.store, kc_store_3);
         assert_eq!(
             document_json(&h, &state)["store_id"],
             serde_json::Value::String(st_4.store.clone())
         );
-        let trail = deadbolt::audit(&state, &h.open(), T0 + 42).unwrap();
+        let trail = nightlatch::audit(&state, &h.open(), T0 + 42).unwrap();
         let rekey_outcomes: Vec<&str> = trail
             .iter()
             .filter(|e| e.kind == "rekey")
@@ -5727,7 +5735,7 @@ mod dk28_status_rekey_and_cli {
             ]
         );
         assert_eq!(
-            deadbolt::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 43).unwrap(),
+            nightlatch::redeem(&state, &h.open(), &receipt.token, &read_scope(), T0 + 43).unwrap(),
             VALUE_A
         );
 
@@ -5739,9 +5747,9 @@ mod dk28_status_rekey_and_cli {
             passphrase: &AbsentPass,
         };
         let from_5 =
-            deadbolt::rekey(&state, &fail_del_unlock, Route::Passphrase, &p1, T0 + 44).unwrap();
+            nightlatch::rekey(&state, &fail_del_unlock, Route::Passphrase, &p1, T0 + 44).unwrap();
         assert_eq!(from_5, Route::Keychain);
-        let st_5 = deadbolt::status(&state, &u_p1, T0 + 45).unwrap();
+        let st_5 = nightlatch::status(&state, &u_p1, T0 + 45).unwrap();
         assert_eq!(st_5.route, Route::Passphrase);
 
         // On Unix, rekeying through a symlink path preserves the target file's keychain entry.
@@ -5752,18 +5760,18 @@ mod dk28_status_rekey_and_cli {
             let vault = sym_dir.join("vault.json");
             let alias = sym_dir.join("alias.json");
             enroll_a(&sym_h, &vault);
-            let vault_id = deadbolt::status(&vault, &sym_h.open(), T0 + 1)
+            let vault_id = nightlatch::status(&vault, &sym_h.open(), T0 + 1)
                 .unwrap()
                 .store;
             std::os::unix::fs::symlink(&vault, &alias).unwrap();
             let sym_from =
-                deadbolt::rekey(&alias, &sym_h.open(), Route::Passphrase, &p1, T0 + 2).unwrap();
+                nightlatch::rekey(&alias, &sym_h.open(), Route::Passphrase, &p1, T0 + 2).unwrap();
             assert_eq!(sym_from, Route::Keychain);
             assert!(matches!(
                 sym_h.custody.load_key(&vault_id),
                 CustodyLoad::Key(_)
             ));
-            let vault_status = deadbolt::status(&vault, &sym_h.open(), T0 + 3).unwrap();
+            let vault_status = nightlatch::status(&vault, &sym_h.open(), T0 + 3).unwrap();
             assert_eq!(vault_status.route, Route::Keychain);
             assert_eq!(vault_status.store, vault_id);
             let alias_unlock = Unlock {
@@ -5771,15 +5779,15 @@ mod dk28_status_rekey_and_cli {
                 custody: &sym_h.custody,
                 passphrase: &p1,
             };
-            let alias_status = deadbolt::status(&alias, &alias_unlock, T0 + 3).unwrap();
+            let alias_status = nightlatch::status(&alias, &alias_unlock, T0 + 3).unwrap();
             assert_eq!(alias_status.route, Route::Passphrase);
         }
     }
 
     #[test]
     fn dk28_cli_status_rekey_flags_broken_stdout_and_redeem_wrapper() {
-        let exe = env!("CARGO_BIN_EXE_deadbolt");
-        let expected_ver = format!("deadbolt {}\n", env!("CARGO_PKG_VERSION"));
+        let exe = env!("CARGO_BIN_EXE_nightlatch");
+        let expected_ver = format!("nightlatch {}\n", env!("CARGO_PKG_VERSION"));
 
         for flag in ["-h", "--help"] {
             let out = Command::new(exe).arg(flag).output().unwrap();
@@ -5787,7 +5795,7 @@ mod dk28_status_rekey_and_cli {
             let text = String::from_utf8(out.stdout).unwrap();
             assert_eq!(
                 text,
-                "usage, deadbolt --state PATH with an optional --route keychain or passphrase and then one of enroll, retire, rotate, replace, grant, redeem, revoke, cutoff, audit, status, rekey\n"
+                "usage, nightlatch --state PATH with an optional --route keychain or passphrase and then one of enroll, retire, rotate, replace, grant, redeem, revoke, cutoff, audit, status, rekey\n"
             );
             assert!(out.stderr.is_empty());
         }
@@ -5845,7 +5853,7 @@ mod dk28_status_rekey_and_cli {
                 "--scope",
                 "bucket:read",
             ])
-            .env("DEADBOLT_PASSPHRASE", CLI_PASSPHRASE)
+            .env("NIGHTLATCH_PASSPHRASE", CLI_PASSPHRASE)
             .output()
             .unwrap();
         assert_eq!(
@@ -5867,7 +5875,7 @@ mod dk28_status_rekey_and_cli {
                 "--ttl",
                 "600",
             ])
-            .env("DEADBOLT_PASSPHRASE", CLI_PASSPHRASE)
+            .env("NIGHTLATCH_PASSPHRASE", CLI_PASSPHRASE)
             .output()
             .unwrap();
         assert_eq!(gr.status.code(), Some(0));
@@ -5876,7 +5884,7 @@ mod dk28_status_rekey_and_cli {
 
         let st = Command::new(exe)
             .args(["--state", &state_arg, "status"])
-            .env("DEADBOLT_PASSPHRASE", CLI_PASSPHRASE)
+            .env("NIGHTLATCH_PASSPHRASE", CLI_PASSPHRASE)
             .output()
             .unwrap();
         assert_eq!(st.status.code(), Some(0));
@@ -5889,11 +5897,11 @@ mod dk28_status_rekey_and_cli {
         assert_eq!(st_json["credentials"][0]["name"], "api-cred");
         assert_eq!(st_json["grants"][0]["status"], "live");
 
-        // CLI rekey passphrase -> passphrase using DEADBOLT_NEW_PASSPHRASE.
+        // CLI rekey passphrase -> passphrase using NIGHTLATCH_NEW_PASSPHRASE.
         let rk = Command::new(exe)
             .args(["--state", &state_arg, "rekey", "--to-route", "passphrase"])
-            .env("DEADBOLT_PASSPHRASE", CLI_PASSPHRASE)
-            .env("DEADBOLT_NEW_PASSPHRASE", STORE_PASSPHRASE)
+            .env("NIGHTLATCH_PASSPHRASE", CLI_PASSPHRASE)
+            .env("NIGHTLATCH_NEW_PASSPHRASE", STORE_PASSPHRASE)
             .output()
             .unwrap();
         assert_eq!(
@@ -5911,12 +5919,12 @@ mod dk28_status_rekey_and_cli {
         // Old CLI passphrase now fails, new passphrase works via redeem_wrapper.py.
         let old_fail = Command::new(exe)
             .args(["--state", &state_arg, "status"])
-            .env("DEADBOLT_PASSPHRASE", CLI_PASSPHRASE)
+            .env("NIGHTLATCH_PASSPHRASE", CLI_PASSPHRASE)
             .output()
             .unwrap();
         assert_eq!(old_fail.status.code(), Some(1));
 
-        // On Unix, non-UTF-8 byte passphrases in DEADBOLT_PASSPHRASE and DEADBOLT_NEW_PASSPHRASE work cleanly.
+        // On Unix, non-UTF-8 byte passphrases in NIGHTLATCH_PASSPHRASE and NIGHTLATCH_NEW_PASSPHRASE work cleanly.
         #[cfg(unix)]
         {
             use std::ffi::OsString;
@@ -5940,20 +5948,20 @@ mod dk28_status_rekey_and_cli {
                     "--scope",
                     "bucket:read",
                 ])
-                .env("DEADBOLT_PASSPHRASE", &raw_p1)
+                .env("NIGHTLATCH_PASSPHRASE", &raw_p1)
                 .output()
                 .unwrap();
             assert_eq!(raw_en.status.code(), Some(0));
             let raw_rk = Command::new(exe)
                 .args(["--state", &raw_state, "rekey", "--to-route", "passphrase"])
-                .env("DEADBOLT_PASSPHRASE", &raw_p1)
-                .env("DEADBOLT_NEW_PASSPHRASE", &raw_p2)
+                .env("NIGHTLATCH_PASSPHRASE", &raw_p1)
+                .env("NIGHTLATCH_NEW_PASSPHRASE", &raw_p2)
                 .output()
                 .unwrap();
             assert_eq!(raw_rk.status.code(), Some(0));
             let raw_st = Command::new(exe)
                 .args(["--state", &raw_state, "status"])
-                .env("DEADBOLT_PASSPHRASE", &raw_p2)
+                .env("NIGHTLATCH_PASSPHRASE", &raw_p2)
                 .output()
                 .unwrap();
             assert_eq!(raw_st.status.code(), Some(0));
@@ -5971,7 +5979,7 @@ mod dk28_status_rekey_and_cli {
         let wrapper = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("examples")
             .join("redeem_wrapper.py");
-        let child_probe = "import os, sys; assert 'DEADBOLT_TOKEN' not in os.environ and 'DEADBOLT_PASSPHRASE' not in os.environ and 'DEADBOLT_NEW_PASSPHRASE' not in os.environ; sys.stdout.write('ok=' + str(os.environ['TARGET_SECRET'] == 'SYNTHETIC-TEST-VALUE-alpha-0001') + '\\n')";
+        let child_probe = "import os, sys; assert 'NIGHTLATCH_TOKEN' not in os.environ and 'NIGHTLATCH_PASSPHRASE' not in os.environ and 'NIGHTLATCH_NEW_PASSPHRASE' not in os.environ; sys.stdout.write('ok=' + str(os.environ['TARGET_SECRET'] == 'SYNTHETIC-TEST-VALUE-alpha-0001') + '\\n')";
         let wrap_ok = Command::new(py_bin)
             .arg(&wrapper)
             .args([
@@ -5981,16 +5989,16 @@ mod dk28_status_rekey_and_cli {
                 "bucket:read",
                 "--env-var",
                 "TARGET_SECRET",
-                "--deadbolt-bin",
+                "--nightlatch-bin",
                 exe,
                 "--",
                 py_bin,
                 "-c",
                 child_probe,
             ])
-            .env("DEADBOLT_TOKEN", &token)
-            .env("DEADBOLT_PASSPHRASE", STORE_PASSPHRASE)
-            .env("DEADBOLT_NEW_PASSPHRASE", NEW_PASS_1)
+            .env("NIGHTLATCH_TOKEN", &token)
+            .env("NIGHTLATCH_PASSPHRASE", STORE_PASSPHRASE)
+            .env("NIGHTLATCH_NEW_PASSPHRASE", NEW_PASS_1)
             .output()
             .unwrap();
         assert_eq!(
@@ -6005,7 +6013,7 @@ mod dk28_status_rekey_and_cli {
         assert!(!wrap_stdout.contains(STORE_PASSPHRASE));
         assert!(!wrap_stdout.contains(NEW_PASS_1));
 
-        // On Unix, a synthetic deadbolt stub verifies that redeem_wrapper.py preserves trailing CR and refuses embedded NUL bytes.
+        // On Unix, a synthetic nightlatch stub verifies that redeem_wrapper.py preserves trailing CR and refuses embedded NUL bytes.
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -6030,7 +6038,7 @@ mod dk28_status_rekey_and_cli {
                     "TARGET_SECRET",
                     "--token",
                     &token,
-                    "--deadbolt-bin",
+                    "--nightlatch-bin",
                     &cr_stub_arg,
                     "--",
                     py_bin,
@@ -6061,7 +6069,7 @@ mod dk28_status_rekey_and_cli {
                     "TARGET_SECRET",
                     "--token",
                     &token,
-                    "--deadbolt-bin",
+                    "--nightlatch-bin",
                     &nul_stub_arg,
                     "--",
                     py_bin,
@@ -6119,9 +6127,9 @@ mod dk28_status_rekey_and_cli {
         for bad_env in [
             "1BAD",
             "FOO\n",
-            "DEADBOLT_TOKEN",
-            "DEADBOLT_PASSPHRASE",
-            "DEADBOLT_NEW_PASSPHRASE",
+            "NIGHTLATCH_TOKEN",
+            "NIGHTLATCH_PASSPHRASE",
+            "NIGHTLATCH_NEW_PASSPHRASE",
         ] {
             let bad_e = Command::new(py_bin)
                 .arg(&wrapper)
@@ -6156,12 +6164,15 @@ mod dk28_status_rekey_and_cli {
                 "-c",
                 "pass",
             ])
-            .env_remove("DEADBOLT_TOKEN")
+            .env_remove("NIGHTLATCH_TOKEN")
             .output()
             .unwrap();
         assert_eq!(no_tok.status.code(), Some(2));
 
-        let missing_bin = dir.join("no-such-deadbolt").to_string_lossy().into_owned();
+        let missing_bin = dir
+            .join("no-such-nightlatch")
+            .to_string_lossy()
+            .into_owned();
         let bad_bin = Command::new(py_bin)
             .arg(&wrapper)
             .args([
@@ -6173,7 +6184,7 @@ mod dk28_status_rekey_and_cli {
                 "TARGET_SECRET",
                 "--token",
                 &token,
-                "--deadbolt-bin",
+                "--nightlatch-bin",
                 &missing_bin,
                 "--",
                 py_bin,
@@ -6197,12 +6208,12 @@ mod dk28_status_rekey_and_cli {
                 "TARGET_SECRET",
                 "--token",
                 &token,
-                "--deadbolt-bin",
+                "--nightlatch-bin",
                 exe,
                 "--",
                 &missing_child,
             ])
-            .env("DEADBOLT_PASSPHRASE", STORE_PASSPHRASE)
+            .env("NIGHTLATCH_PASSPHRASE", STORE_PASSPHRASE)
             .output()
             .unwrap();
         assert_eq!(bad_child.status.code(), Some(127));
@@ -6222,14 +6233,14 @@ mod dk28_status_rekey_and_cli {
                 "TARGET_SECRET",
                 "--token",
                 &token,
-                "--deadbolt-bin",
+                "--nightlatch-bin",
                 exe,
                 "--",
                 py_bin,
                 "-c",
                 "raise SystemExit(0)",
             ])
-            .env("DEADBOLT_PASSPHRASE", STORE_PASSPHRASE)
+            .env("NIGHTLATCH_PASSPHRASE", STORE_PASSPHRASE)
             .output()
             .unwrap();
         assert_eq!(wrap_bad.status.code(), Some(1));
@@ -6243,8 +6254,8 @@ mod wave3_perfection_pins {
     use std::process::Command;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use deadbolt::custody::FixtureCustody;
-    use deadbolt::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
+    use nightlatch::custody::FixtureCustody;
+    use nightlatch::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
 
     const VALUE_SYNTH: &str = "SYNTHETIC-TEST-VALUE-wave3-secret-4012";
     const PASS_SYNTH: &str = "SYNTHETIC-TEST-VALUE-wave3-passphrase-9012";
@@ -6271,7 +6282,7 @@ mod wave3_perfection_pins {
     fn temp_dir(tag: &str) -> TempDir {
         let n = SEQ.fetch_add(1, Ordering::SeqCst);
         let dir =
-            std::env::temp_dir().join(format!("deadbolt-wave3-{}-{tag}-{n}", std::process::id()));
+            std::env::temp_dir().join(format!("nightlatch-wave3-{}-{tag}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         TempDir(dir)
@@ -6289,7 +6300,7 @@ mod wave3_perfection_pins {
         let dir = temp_dir("audit-instant");
         let state = dir.join("plain.json");
         let plain =
-            "{\"format\":\"deadbolt-state/1\",\"credentials\":[],\"grants\":[],\"audit\":[]}\n";
+            "{\"format\":\"nightlatch-state/1\",\"credentials\":[],\"grants\":[],\"audit\":[]}\n";
         std::fs::write(&state, plain).unwrap();
         #[cfg(unix)]
         {
@@ -6303,15 +6314,15 @@ mod wave3_perfection_pins {
             custody: &custody,
             passphrase: &pass,
         };
-        for bad_now in [-1, deadbolt::INSTANT_MAX + 1] {
-            let err = deadbolt::audit(&state, &adopting, bad_now).unwrap_err();
+        for bad_now in [-1, nightlatch::INSTANT_MAX + 1] {
+            let err = nightlatch::audit(&state, &adopting, bad_now).unwrap_err();
             assert!(
                 matches!(err, Error::Caller(_)),
                 "expected Caller error for {bad_now}, got {err:?}"
             );
             assert_eq!(std::fs::read_to_string(&state).unwrap(), plain);
         }
-        let entries = deadbolt::audit(&state, &adopting, T0).unwrap();
+        let entries = nightlatch::audit(&state, &adopting, T0).unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].kind, "adopt");
     }
@@ -6342,24 +6353,24 @@ mod wave3_perfection_pins {
             },
         ];
         let err =
-            deadbolt::enroll(&state, &unlock, "api-key", VALUE_SYNTH, &scopes, T0).unwrap_err();
+            nightlatch::enroll(&state, &unlock, "api-key", VALUE_SYNTH, &scopes, T0).unwrap_err();
         assert_eq!(err.to_string(), "an enrollment must not repeat a scope");
     }
 
     #[test]
     fn names_envelope_matches_format_prefix_without_materializing_values() {
-        assert!(deadbolt::envelope::names_envelope(
-            "{\"ciphertext\":\"00\",\"format\":\"deadbolt-envelope/1\",\"header\":{},\"nonce\":\"00\"}"
+        assert!(nightlatch::envelope::names_envelope(
+            "{\"ciphertext\":\"00\",\"format\":\"nightlatch-envelope/1\",\"header\":{},\"nonce\":\"00\"}"
         ));
-        assert!(deadbolt::envelope::names_envelope(
-            "{\"format\":\"deadbolt-state/1\",\"format\":\"deadbolt-envelope/2\"}"
+        assert!(nightlatch::envelope::names_envelope(
+            "{\"format\":\"nightlatch-state/1\",\"format\":\"nightlatch-envelope/2\"}"
         ));
-        assert!(!deadbolt::envelope::names_envelope(
-            "{\"format\":\"deadbolt-envelope/1\",\"format\":\"deadbolt-state/1\"}"
+        assert!(!nightlatch::envelope::names_envelope(
+            "{\"format\":\"nightlatch-envelope/1\",\"format\":\"nightlatch-state/1\"}"
         ));
-        assert!(!deadbolt::envelope::names_envelope("{\"format\":42}"));
-        assert!(!deadbolt::envelope::names_envelope("[1, 2, 3]"));
-        assert!(!deadbolt::envelope::names_envelope("not json"));
+        assert!(!nightlatch::envelope::names_envelope("{\"format\":42}"));
+        assert!(!nightlatch::envelope::names_envelope("[1, 2, 3]"));
+        assert!(!nightlatch::envelope::names_envelope("not json"));
     }
 
     #[test]
@@ -6367,7 +6378,7 @@ mod wave3_perfection_pins {
         let dir = temp_dir("cli-diag");
         let state = dir.join("state.json");
         let state_str = state.to_string_lossy().into_owned();
-        let exe = env!("CARGO_BIN_EXE_deadbolt");
+        let exe = env!("CARGO_BIN_EXE_nightlatch");
 
         // Missing value-file reports filesystem refusal naming the path.
         let missing_vf = dir.join("does-not-exist.txt");
@@ -6386,7 +6397,7 @@ mod wave3_perfection_pins {
                 "--scope",
                 "bucket:read",
             ])
-            .env("DEADBOLT_PASSPHRASE", PASS_SYNTH)
+            .env("NIGHTLATCH_PASSPHRASE", PASS_SYNTH)
             .output()
             .unwrap();
         assert_eq!(out_io.status.code(), Some(2));
@@ -6414,7 +6425,7 @@ mod wave3_perfection_pins {
                 "--scope",
                 "bucket:read",
             ])
-            .env("DEADBOLT_PASSPHRASE", PASS_SYNTH)
+            .env("NIGHTLATCH_PASSPHRASE", PASS_SYNTH)
             .output()
             .unwrap();
         assert_eq!(out_utf8.status.code(), Some(2));
@@ -6438,7 +6449,7 @@ mod wave3_perfection_pins {
                 "--scope",
                 "bucket:read",
             ])
-            .env("DEADBOLT_PASSPHRASE", PASS_SYNTH)
+            .env("NIGHTLATCH_PASSPHRASE", PASS_SYNTH)
             .output()
             .unwrap();
         assert_eq!(out_req.status.code(), Some(2));
@@ -6469,7 +6480,7 @@ mod wave3_perfection_pins {
                 "--scope",
                 "bucket:read",
             ])
-            .env("DEADBOLT_PASSPHRASE", PASS_SYNTH)
+            .env("NIGHTLATCH_PASSPHRASE", PASS_SYNTH)
             .output()
             .unwrap();
         assert_eq!(out_dup.status.code(), Some(2));
@@ -6495,7 +6506,7 @@ mod wave3_perfection_pins {
                 "--scope",
                 "bucket:read",
             ])
-            .env("DEADBOLT_PASSPHRASE", PASS_SYNTH)
+            .env("NIGHTLATCH_PASSPHRASE", PASS_SYNTH)
             .output()
             .unwrap();
         assert!(ok_enroll.status.success());
@@ -6512,7 +6523,7 @@ mod wave3_perfection_pins {
                 "--ttl",
                 "+99999999999999999999999999",
             ])
-            .env("DEADBOLT_PASSPHRASE", PASS_SYNTH)
+            .env("NIGHTLATCH_PASSPHRASE", PASS_SYNTH)
             .output()
             .unwrap();
         assert_eq!(out_plus_ttl.status.code(), Some(2));
@@ -6536,7 +6547,7 @@ mod wave3_perfection_pins {
         let vf = dir.join("val.txt");
         std::fs::write(&vf, VALUE_SYNTH).unwrap();
         let vf_str = vf.to_string_lossy().into_owned();
-        let exe = env!("CARGO_BIN_EXE_deadbolt");
+        let exe = env!("CARGO_BIN_EXE_nightlatch");
         let raw_pass = OsString::from_vec(vec![0xff, 0xfe, b'S', b'Y', b'N', b'T', b'H']);
 
         let en = Command::new(exe)
@@ -6553,7 +6564,7 @@ mod wave3_perfection_pins {
                 "--scope",
                 "bucket:read",
             ])
-            .env("DEADBOLT_PASSPHRASE", &raw_pass)
+            .env("NIGHTLATCH_PASSPHRASE", &raw_pass)
             .output()
             .unwrap();
         assert!(
@@ -6574,7 +6585,7 @@ mod wave3_perfection_pins {
                 "--ttl",
                 "60",
             ])
-            .env("DEADBOLT_PASSPHRASE", &raw_pass)
+            .env("NIGHTLATCH_PASSPHRASE", &raw_pass)
             .output()
             .unwrap();
         assert!(gr.status.success());
@@ -6591,7 +6602,7 @@ mod wave3_perfection_pins {
                 "--scope",
                 "bucket:read",
             ])
-            .env("DEADBOLT_PASSPHRASE", &raw_pass)
+            .env("NIGHTLATCH_PASSPHRASE", &raw_pass)
             .output()
             .unwrap();
         assert!(rd.status.success());
@@ -6614,7 +6625,7 @@ mod wave3_perfection_pins {
             custody: &custody,
             passphrase: &raw_source,
         };
-        let status = deadbolt::status(&state, &lib_unlock, T0).unwrap();
+        let status = nightlatch::status(&state, &lib_unlock, T0).unwrap();
         assert_eq!(status.credentials.len(), 1);
         assert_eq!(status.credentials[0].name, "api-key");
     }

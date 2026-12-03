@@ -18,8 +18,8 @@ use std::process::Command;
 mod common;
 
 use common::{decrypt_document, hex, hex_bytes, read_scope, set_mode, state_text};
-use deadbolt::custody::{CustodyLoad, FixtureCustody, KeyCustody, StoreKey};
-use deadbolt::{Error, PassphraseSource, Route, Unlock, Zeroizing};
+use nightlatch::custody::{CustodyLoad, FixtureCustody, KeyCustody, StoreKey};
+use nightlatch::{Error, PassphraseSource, Route, Unlock, Zeroizing};
 
 const VALUE: &str = "SYNTHETIC-TEST-VALUE-quiet-foxglove-7341";
 const PASSPHRASE: &str = "SYNTHETIC-TEST-VALUE-copper-lantern-9911";
@@ -33,7 +33,7 @@ const LOCKED_TRANSPLANT: &str =
     "the store is locked because the envelope does not belong to this store";
 
 fn test_dir(tag: &str) -> PathBuf {
-    common::test_dir("deadbolt-envelope-test", tag)
+    common::test_dir("nightlatch-envelope-test", tag)
 }
 
 /// A passphrase supply answering one fixed answer, or none.
@@ -116,7 +116,7 @@ fn passphrase_document_text(ctx: &Ctx, state: &PathBuf) -> String {
     let salt = hex_bytes(envelope["header"]["kdf"]["salt"].as_str().unwrap());
     let salt: [u8; 16] = salt.try_into().unwrap();
     let passphrase = ctx.supply.passphrase().unwrap();
-    let key = deadbolt::custody::derive_key(&passphrase, &salt).unwrap();
+    let key = nightlatch::custody::derive_key(&passphrase, &salt).unwrap();
     decrypt_document(&raw, &key)
 }
 
@@ -142,7 +142,7 @@ fn seal_text(header: &serde_json::Value, key: &StoreKey, plaintext: &str) -> Str
         )
         .unwrap();
     format!(
-        "{{\"ciphertext\":\"{}\",\"format\":\"deadbolt-envelope/1\",\"header\":{header_raw},\"nonce\":\"{}\"}}",
+        "{{\"ciphertext\":\"{}\",\"format\":\"nightlatch-envelope/1\",\"header\":{header_raw},\"nonce\":\"{}\"}}",
         hex(&ciphertext),
         hex(&nonce)
     )
@@ -152,7 +152,7 @@ fn seal_text(header: &serde_json::Value, key: &StoreKey, plaintext: &str) -> Str
 /// and answer its grant token.
 fn keychain_store(ctx: &Ctx, dir: &Path) -> (PathBuf, String) {
     let state = dir.join("state.json");
-    deadbolt::enroll(
+    nightlatch::enroll(
         &state,
         &ctx.creating(Route::Keychain),
         "cache-key",
@@ -161,7 +161,7 @@ fn keychain_store(ctx: &Ctx, dir: &Path) -> (PathBuf, String) {
         T0,
     )
     .unwrap();
-    let receipt = deadbolt::grant(
+    let receipt = nightlatch::grant(
         &state,
         &ctx.open(),
         "cache-key",
@@ -178,7 +178,7 @@ fn keychain_store(ctx: &Ctx, dir: &Path) -> (PathBuf, String) {
 /// and answer its grant token.
 fn passphrase_store(ctx: &Ctx, dir: &Path) -> (PathBuf, String) {
     let state = dir.join("state.json");
-    deadbolt::enroll(
+    nightlatch::enroll(
         &state,
         &ctx.creating(Route::Passphrase),
         "cache-key",
@@ -187,7 +187,7 @@ fn passphrase_store(ctx: &Ctx, dir: &Path) -> (PathBuf, String) {
         T0,
     )
     .unwrap();
-    let receipt = deadbolt::grant(
+    let receipt = nightlatch::grant(
         &state,
         &ctx.open(),
         "cache-key",
@@ -229,10 +229,10 @@ fn envelope_field_sets_on_each_route() {
         sorted_keys(&envelope),
         ["ciphertext", "format", "header", "nonce"]
     );
-    assert_eq!(envelope["format"], "deadbolt-envelope/1");
+    assert_eq!(envelope["format"], "nightlatch-envelope/1");
     let header = &envelope["header"];
     assert_eq!(sorted_keys(header), ["payload", "route", "store"]);
-    assert_eq!(header["payload"], "deadbolt-state/1");
+    assert_eq!(header["payload"], "nightlatch-state/1");
     assert_eq!(header["route"], "keychain");
     let store_id = header["store"].as_str().unwrap();
     assert_eq!(store_id.len(), 64);
@@ -278,7 +278,7 @@ fn a_further_field_at_any_level_refuses_as_corrupt() {
     for (label, variant) in variants {
         let variant_dir = test_dir("extra-field-variant");
         let variant_state = write_store_file(&variant_dir, &variant.to_string());
-        let err = deadbolt::audit(&variant_state, &ctx.open(), T0).unwrap_err();
+        let err = nightlatch::audit(&variant_state, &ctx.open(), T0).unwrap_err();
         assert!(matches!(err, Error::Corrupt(_)), "{label}: {err}");
         assert_eq!(state_text(&variant_state), variant.to_string(), "{label}");
     }
@@ -289,19 +289,19 @@ fn a_further_field_at_any_level_refuses_as_corrupt() {
     kdf_level["header"]["kdf"]["surprise"] = serde_json::json!(true);
     let variant_state =
         write_store_file(&test_dir("extra-field-kdf-variant"), &kdf_level.to_string());
-    let err = deadbolt::audit(&variant_state, &ctx.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&variant_state, &ctx.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Corrupt(_)), "at the kdf level: {err}");
 
     // A duplicated key at the envelope level refuses the same way.
     let raw = state_text(&state);
     let duplicated = raw.replacen(
-        "\"format\":\"deadbolt-envelope/1\"",
-        "\"format\":\"deadbolt-envelope/1\",\"format\":\"deadbolt-envelope/1\"",
+        "\"format\":\"nightlatch-envelope/1\"",
+        "\"format\":\"nightlatch-envelope/1\",\"format\":\"nightlatch-envelope/1\"",
         1,
     );
     assert_ne!(duplicated, raw);
     let dup_state = write_store_file(&test_dir("extra-field-dup"), &duplicated);
-    let err = deadbolt::audit(&dup_state, &ctx.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&dup_state, &ctx.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Corrupt(_)), "duplicated key: {err}");
 }
 
@@ -312,7 +312,7 @@ fn two_publishes_from_one_loaded_state_draw_fresh_nonces() {
     let ctx = Ctx::with_passphrase(PASSPHRASE);
     let dir = test_dir("fresh-nonces");
     let state = dir.join("state.json");
-    deadbolt::enroll(
+    nightlatch::enroll(
         &state,
         &ctx.creating(Route::Keychain),
         "cache-key",
@@ -322,7 +322,7 @@ fn two_publishes_from_one_loaded_state_draw_fresh_nonces() {
     )
     .unwrap();
     let first = envelope_json(&state);
-    deadbolt::grant(
+    nightlatch::grant(
         &state,
         &ctx.open(),
         "cache-key",
@@ -347,7 +347,7 @@ fn a_reordered_header_fails_authentication() {
     let envelope: serde_json::Value = serde_json::from_str(&raw).unwrap();
     let header = &envelope["header"];
     let reordered = format!(
-        "{{\"route\":\"keychain\",\"store\":\"{}\",\"payload\":\"deadbolt-state/1\"}}",
+        "{{\"route\":\"keychain\",\"store\":\"{}\",\"payload\":\"nightlatch-state/1\"}}",
         header["store"].as_str().unwrap()
     );
     let edited = raw.replacen(&header.to_string(), &reordered, 1);
@@ -355,7 +355,7 @@ fn a_reordered_header_fails_authentication() {
     let edited_state = write_store_file(&test_dir("header-reorder-copy"), &edited);
     // Every value in the edited header stands identical to the
     // original, so only the authenticated bytes changed.
-    let err = deadbolt::audit(&edited_state, &ctx.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&edited_state, &ctx.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
     assert_eq!(format!("{err}"), LOCKED_BAD_KEY);
     assert_eq!(state_text(&edited_state), edited);
@@ -369,7 +369,7 @@ fn a_ciphertext_moved_between_envelopes_fails_authentication() {
     let mut moved = envelope_json(&state_a);
     moved["ciphertext"] = envelope_json(&state_b)["ciphertext"].clone();
     let moved_state = write_store_file(&test_dir("moved-copy"), &moved.to_string());
-    let err = deadbolt::audit(&moved_state, &ctx.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&moved_state, &ctx.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
     assert_eq!(format!("{err}"), LOCKED_BAD_KEY);
 }
@@ -388,7 +388,7 @@ fn a_corrupted_ciphertext_byte_fails_authentication() {
     );
     edited["ciphertext"] = serde_json::json!(flipped);
     let edited_state = write_store_file(&test_dir("ciphertext-byte-copy"), &edited.to_string());
-    let err = deadbolt::audit(&edited_state, &ctx.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&edited_state, &ctx.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
     assert_eq!(format!("{err}"), LOCKED_BAD_KEY);
     assert_eq!(state_text(&edited_state), edited.to_string());
@@ -408,7 +408,7 @@ fn envelope_shape_variants_refuse_as_corruption() {
 
     let mut variants: Vec<(String, serde_json::Value)> = Vec::new();
     let mut v = pp.clone();
-    v["format"] = serde_json::json!("deadbolt-envelope/2");
+    v["format"] = serde_json::json!("nightlatch-envelope/2");
     variants.push(("a successor format this build does not read".to_string(), v));
     let mut v = pp.clone();
     v.as_object_mut().unwrap().remove("format");
@@ -457,7 +457,7 @@ fn envelope_shape_variants_refuse_as_corruption() {
     v["header"]["route"] = serde_json::json!("vault");
     variants.push(("a route the format does not name".to_string(), v));
     let mut v = pp.clone();
-    v["header"]["payload"] = serde_json::json!("deadbolt-state/2");
+    v["header"]["payload"] = serde_json::json!("nightlatch-state/2");
     variants.push(("a payload format this broker does not read".to_string(), v));
     let mut v = pp.clone();
     v["header"]["kdf"]["algorithm"] = serde_json::json!("argon2i");
@@ -476,7 +476,7 @@ fn envelope_shape_variants_refuse_as_corruption() {
 
     for (label, variant) in variants {
         let variant_state = write_store_file(&test_dir("shape-variant"), &variant.to_string());
-        let err = deadbolt::audit(&variant_state, &ctx.open(), T0).unwrap_err();
+        let err = nightlatch::audit(&variant_state, &ctx.open(), T0).unwrap_err();
         assert!(matches!(err, Error::Corrupt(_)), "{label}: {err}");
         assert_eq!(
             state_text(&variant_state),
@@ -494,7 +494,7 @@ fn envelope_corruption_answers_ahead_of_any_custody_outcome() {
     ctx.custody.fail_with("the fixture service is down");
     // The standing store under an armed failure draws the custody
     // refusal, which proves the arm is live.
-    let err = deadbolt::audit(&state, &ctx.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&state, &ctx.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
     assert_eq!(format!("{err}"), LOCKED_NO_SERVICE);
     // The same store with a broken envelope shape answers
@@ -503,7 +503,7 @@ fn envelope_corruption_answers_ahead_of_any_custody_outcome() {
     let mut broken = envelope_json(&state);
     broken["nonce"] = serde_json::json!("00".repeat(23));
     let broken_state = write_store_file(&test_dir("corruption-order-copy"), &broken.to_string());
-    let err = deadbolt::audit(&broken_state, &ctx.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&broken_state, &ctx.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Corrupt(_)), "{err}");
     ctx.custody.clear_failure();
 }
@@ -513,20 +513,22 @@ fn envelope_corruption_answers_ahead_of_any_custody_outcome() {
 #[test]
 fn derive_key_with_params_honors_the_recorded_parameters() {
     let salt = [4u8; 16];
-    let pinned = deadbolt::custody::derive_key(PASSPHRASE.as_bytes(), &salt).unwrap();
-    let at_pinned = deadbolt::custody::derive_key_with_params(
+    let pinned = nightlatch::custody::derive_key(PASSPHRASE.as_bytes(), &salt).unwrap();
+    let at_pinned = nightlatch::custody::derive_key_with_params(
         PASSPHRASE.as_bytes(),
         &salt,
-        deadbolt::custody::ARGON2_MEMORY_KIB,
-        deadbolt::custody::ARGON2_TIME,
+        nightlatch::custody::ARGON2_MEMORY_KIB,
+        nightlatch::custody::ARGON2_TIME,
     )
     .unwrap();
     assert_eq!(pinned, at_pinned);
     let lighter =
-        deadbolt::custody::derive_key_with_params(PASSPHRASE.as_bytes(), &salt, 8_192, 1).unwrap();
+        nightlatch::custody::derive_key_with_params(PASSPHRASE.as_bytes(), &salt, 8_192, 1)
+            .unwrap();
     assert_ne!(pinned, lighter);
     let lighter_again =
-        deadbolt::custody::derive_key_with_params(PASSPHRASE.as_bytes(), &salt, 8_192, 1).unwrap();
+        nightlatch::custody::derive_key_with_params(PASSPHRASE.as_bytes(), &salt, 8_192, 1)
+            .unwrap();
     assert_eq!(lighter, lighter_again);
 }
 
@@ -537,14 +539,14 @@ fn a_wrong_passphrase_draws_the_locked_refusal_and_records_nothing() {
     let (state, token) = passphrase_store(&right, &dir);
     let before = state_text(&state);
     let wrong = Ctx::with_passphrase(WRONG_PASSPHRASE);
-    let err = deadbolt::redeem(&state, &wrong.open(), &token, &read_scope(), T0).unwrap_err();
+    let err = nightlatch::redeem(&state, &wrong.open(), &token, &read_scope(), T0).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
     assert_eq!(format!("{err}"), LOCKED_BAD_KEY);
     assert_eq!(state_text(&state), before);
-    let entries = deadbolt::audit(&state, &right.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &right.open(), T0).unwrap();
     assert_eq!(entries.len(), 2);
     assert_eq!(
-        deadbolt::redeem(&state, &right.open(), &token, &read_scope(), T0).unwrap(),
+        nightlatch::redeem(&state, &right.open(), &token, &read_scope(), T0).unwrap(),
         VALUE
     );
 }
@@ -554,7 +556,7 @@ fn an_empty_or_missing_passphrase_is_a_caller_error() {
     let dir = test_dir("empty-passphrase");
     let state = dir.join("state.json");
     let empty = Ctx::with_passphrase("");
-    let err = deadbolt::enroll(
+    let err = nightlatch::enroll(
         &state,
         &empty.creating(Route::Passphrase),
         "cache-key",
@@ -566,7 +568,7 @@ fn an_empty_or_missing_passphrase_is_a_caller_error() {
     assert!(matches!(err, Error::Caller(_)), "{err}");
     assert!(!state.exists());
     let none = Ctx::no_passphrase();
-    let err = deadbolt::enroll(
+    let err = nightlatch::enroll(
         &state,
         &none.creating(Route::Passphrase),
         "cache-key",
@@ -586,7 +588,7 @@ fn an_empty_or_missing_passphrase_is_a_caller_error() {
         custody: FixtureCustody::new(),
         supply: Supply(Some(&OVERSIZED)),
     };
-    let err = deadbolt::enroll(
+    let err = nightlatch::enroll(
         &state,
         &big_ctx.creating(Route::Passphrase),
         "cache-key",
@@ -604,7 +606,7 @@ fn an_empty_or_missing_passphrase_is_a_caller_error() {
     let pp_dir = test_dir("empty-passphrase-standing");
     let (pp_state, _) = passphrase_store(&right, &pp_dir);
     let before = state_text(&pp_state);
-    let err = deadbolt::audit(&pp_state, &empty.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&pp_state, &empty.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Caller(_)), "{err}");
     assert_eq!(state_text(&pp_state), before);
 }
@@ -619,7 +621,7 @@ fn a_passphrase_at_the_byte_bound_is_admitted() {
     let dir = test_dir("passphrase-at-bound");
     let (state, token) = passphrase_store(&ctx, &dir);
     assert_eq!(
-        deadbolt::redeem(&state, &ctx.open(), &token, &read_scope(), T0).unwrap(),
+        nightlatch::redeem(&state, &ctx.open(), &token, &read_scope(), T0).unwrap(),
         VALUE
     );
 }
@@ -631,8 +633,8 @@ fn creation_without_a_route_is_a_caller_error_and_creates_no_state_file() {
     let ctx = Ctx::with_passphrase(PASSPHRASE);
     let dir = test_dir("creation-no-route");
     let state = dir.join("state.json");
-    let err =
-        deadbolt::enroll(&state, &ctx.open(), "cache-key", VALUE, &[read_scope()], T0).unwrap_err();
+    let err = nightlatch::enroll(&state, &ctx.open(), "cache-key", VALUE, &[read_scope()], T0)
+        .unwrap_err();
     assert!(matches!(err, Error::Caller(_)), "{err}");
     assert_eq!(
         format!("{err}"),
@@ -648,20 +650,20 @@ fn the_route_option_beside_a_standing_store_is_a_caller_error() {
     let (state, token) = keychain_store(&ctx, &dir);
     let before = state_text(&state);
     for route in [Route::Keychain, Route::Passphrase] {
-        let err = deadbolt::audit(&state, &ctx.creating(route), T0).unwrap_err();
+        let err = nightlatch::audit(&state, &ctx.creating(route), T0).unwrap_err();
         assert!(matches!(err, Error::Caller(_)), "{err}");
         assert_eq!(
             format!("{err}"),
             "the custody route stands beside a store that already stands"
         );
-        let err =
-            deadbolt::redeem(&state, &ctx.creating(route), &token, &read_scope(), T0).unwrap_err();
+        let err = nightlatch::redeem(&state, &ctx.creating(route), &token, &read_scope(), T0)
+            .unwrap_err();
         assert!(matches!(err, Error::Caller(_)), "{err}");
     }
     assert_eq!(state_text(&state), before);
     // The store itself stands untouched and still opens.
     assert_eq!(
-        deadbolt::redeem(&state, &ctx.open(), &token, &read_scope(), T0).unwrap(),
+        nightlatch::redeem(&state, &ctx.open(), &token, &read_scope(), T0).unwrap(),
         VALUE
     );
 }
@@ -683,7 +685,7 @@ fn a_transplanted_document_refuses_as_locked() {
     };
     let sealed = seal_text(&envelope_b["header"], &key_b, &document_a);
     let standing = write_store_file(&test_dir("transplant-standing"), &sealed);
-    let err = deadbolt::audit(&standing, &ctx.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&standing, &ctx.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
     assert_eq!(format!("{err}"), LOCKED_TRANSPLANT);
 
@@ -693,10 +695,10 @@ fn a_transplanted_document_refuses_as_locked() {
     let pp_envelope = envelope_json(&pp_state);
     let salt = hex_bytes(pp_envelope["header"]["kdf"]["salt"].as_str().unwrap());
     let salt: [u8; 16] = salt.try_into().unwrap();
-    let pp_key = deadbolt::custody::derive_key(PASSPHRASE.as_bytes(), &salt).unwrap();
+    let pp_key = nightlatch::custody::derive_key(PASSPHRASE.as_bytes(), &salt).unwrap();
     let sealed = seal_text(&pp_envelope["header"], &pp_key, &document_a);
     let standing = write_store_file(&test_dir("transplant-standing-pp"), &sealed);
-    let err = deadbolt::audit(&standing, &ctx.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&standing, &ctx.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
     assert_eq!(format!("{err}"), LOCKED_TRANSPLANT);
 }
@@ -710,7 +712,7 @@ fn a_passphrase_store_never_consults_the_keychain() {
     // The armed fixture would fail any keychain consultation, and
     // the passphrase store opens without one.
     assert_eq!(
-        deadbolt::redeem(&state, &ctx.open(), &token, &read_scope(), T0).unwrap(),
+        nightlatch::redeem(&state, &ctx.open(), &token, &read_scope(), T0).unwrap(),
         VALUE
     );
     ctx.custody.clear_failure();
@@ -732,7 +734,7 @@ fn a_missing_keychain_entry_refuses_locked_with_no_fallback() {
     // The context supplies a passphrase, and the store still refuses
     // with the absence wording, because no fallback is ever tried
     // for a keychain store.
-    let err = deadbolt::audit(&state, &ctx.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&state, &ctx.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
     assert_eq!(format!("{err}"), LOCKED_NO_ENTRY);
     assert_eq!(state_text(&state), before);
@@ -745,13 +747,13 @@ fn a_keychain_service_failure_refuses_locked() {
     let (state, token) = keychain_store(&ctx, &dir);
     let before = state_text(&state);
     ctx.custody.fail_with("the fixture service is down");
-    let err = deadbolt::redeem(&state, &ctx.open(), &token, &read_scope(), T0).unwrap_err();
+    let err = nightlatch::redeem(&state, &ctx.open(), &token, &read_scope(), T0).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
     assert_eq!(format!("{err}"), LOCKED_NO_SERVICE);
     assert_eq!(state_text(&state), before);
     ctx.custody.clear_failure();
     assert_eq!(
-        deadbolt::redeem(&state, &ctx.open(), &token, &read_scope(), T0).unwrap(),
+        nightlatch::redeem(&state, &ctx.open(), &token, &read_scope(), T0).unwrap(),
         VALUE
     );
 }
@@ -768,7 +770,7 @@ fn a_wrong_keychain_key_draws_the_same_locked_refusal() {
     ctx.custody
         .store_key(&store_id, &StoreKey::new([9u8; 32]))
         .unwrap();
-    let err = deadbolt::audit(&state, &ctx.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&state, &ctx.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
     assert_eq!(format!("{err}"), LOCKED_BAD_KEY);
 }
@@ -784,7 +786,7 @@ fn edited_kdf_parameters_draw_the_locked_refusal() {
     // The edited parameters stand inside the reader range, so the
     // envelope reads, and the refusal is the authentication wording
     // of DK-22, the same words a wrong passphrase draws.
-    let err = deadbolt::audit(&edited_state, &ctx.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&edited_state, &ctx.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
     assert_eq!(format!("{err}"), LOCKED_BAD_KEY);
     assert_eq!(state_text(&edited_state), edited.to_string());
@@ -797,17 +799,17 @@ fn an_envelope_over_a_corrupt_document_names_the_document() {
     let key = StoreKey::new([3u8; 32]);
     ctx.custody.store_key(&store_id, &key).unwrap();
     let header = serde_json::json!({
-        "payload": "deadbolt-state/1",
+        "payload": "nightlatch-state/1",
         "route": "keychain",
         "store": store_id,
     });
     let sealed = seal_text(&header, &key, "this is not a state document");
     let standing = write_store_file(&test_dir("corrupt-inner"), &sealed);
-    let err = deadbolt::audit(&standing, &ctx.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&standing, &ctx.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Corrupt(_)), "{err}");
     assert_eq!(
         format!("{err}"),
-        "the state file does not parse as the deadbolt-state/1 format"
+        "the state file does not parse as the nightlatch-state/1 format"
     );
 }
 
@@ -821,7 +823,7 @@ fn a_failed_unlock_writes_nothing_and_records_nothing() {
     let before = state_text(&state);
     let listing_before: Vec<String> = dir_entries(&dir);
     ctx.custody.fail_with("the fixture service is down");
-    let err = deadbolt::redeem(&state, &ctx.open(), &token, &read_scope(), T0).unwrap_err();
+    let err = nightlatch::redeem(&state, &ctx.open(), &token, &read_scope(), T0).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
     ctx.custody.clear_failure();
     let store_id = envelope_json(&state)["header"]["store"]
@@ -833,14 +835,14 @@ fn a_failed_unlock_writes_nothing_and_records_nothing() {
         _ => panic!("the fixture holds no key for this store"),
     };
     ctx.custody.delete_key(&store_id).unwrap();
-    let err = deadbolt::audit(&state, &ctx.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&state, &ctx.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Refusal(_)), "{err}");
     ctx.custody.store_key(&store_id, &saved).unwrap();
     assert_eq!(state_text(&state), before);
     assert_eq!(dir_entries(&dir), listing_before);
     // The audit sequence stands as the last successful acts left
     // it, enroll and grant and nothing for the failed unlocks.
-    let entries = deadbolt::audit(&state, &ctx.open(), T0).unwrap();
+    let entries = nightlatch::audit(&state, &ctx.open(), T0).unwrap();
     assert_eq!(entries.len(), 2);
 }
 
@@ -863,7 +865,7 @@ fn the_permission_gate_stands_before_any_custody() {
     let (state, _) = keychain_store(&ctx, &dir);
     set_mode(&state, 0o644);
     ctx.custody.fail_with("the fixture service is down");
-    let err = deadbolt::audit(&state, &ctx.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&state, &ctx.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Permission(_)), "{err}");
     ctx.custody.clear_failure();
     set_mode(&state, 0o600);
@@ -872,7 +874,7 @@ fn the_permission_gate_stands_before_any_custody() {
     let (pp_state, _) = passphrase_store(&ctx, &pp_dir);
     set_mode(&pp_state, 0o644);
     let wrong = Ctx::with_passphrase(WRONG_PASSPHRASE);
-    let err = deadbolt::audit(&pp_state, &wrong.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&pp_state, &wrong.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Permission(_)), "{err}");
     set_mode(&pp_state, 0o600);
 }
@@ -885,7 +887,7 @@ fn no_plaintext_stands_in_a_watched_directory_on_either_route() {
     for route in [Route::Keychain, Route::Passphrase] {
         let dir = test_dir("watched");
         let state = dir.join("state.json");
-        deadbolt::enroll(
+        nightlatch::enroll(
             &state,
             &ctx.creating(route),
             "cache-key",
@@ -894,7 +896,7 @@ fn no_plaintext_stands_in_a_watched_directory_on_either_route() {
             T0,
         )
         .unwrap();
-        let receipt = deadbolt::grant(
+        let receipt = nightlatch::grant(
             &state,
             &ctx.open(),
             "cache-key",
@@ -905,7 +907,7 @@ fn no_plaintext_stands_in_a_watched_directory_on_either_route() {
         )
         .unwrap();
         assert_eq!(
-            deadbolt::redeem(&state, &ctx.open(), &receipt.token, &read_scope(), T0).unwrap(),
+            nightlatch::redeem(&state, &ctx.open(), &receipt.token, &read_scope(), T0).unwrap(),
             VALUE
         );
         // After every act the directory holds the state file and
@@ -961,7 +963,7 @@ fn adoption_on_the_keychain_route() {
     let ctx = Ctx::with_passphrase(PASSPHRASE);
     let dir = test_dir("adopt-keychain");
     let (state, token) = plaintext_store(&ctx, &dir);
-    let receipt = deadbolt::grant(
+    let receipt = nightlatch::grant(
         &state,
         &ctx.creating(Route::Keychain),
         "cache-key",
@@ -973,7 +975,7 @@ fn adoption_on_the_keychain_route() {
     .unwrap();
     // The file is an envelope afterward, on the keychain route.
     let envelope = envelope_json(&state);
-    assert_eq!(envelope["format"], "deadbolt-envelope/1");
+    assert_eq!(envelope["format"], "nightlatch-envelope/1");
     assert_eq!(envelope["header"]["route"], "keychain");
     // The stamp inside the document names the header's identifier.
     let document = document_text(&ctx, &state);
@@ -984,7 +986,7 @@ fn adoption_on_the_keychain_route() {
     );
     // The audit sequence stays gapless across the adoption entry,
     // which names the route and stands ahead of the adopting act.
-    let entries = deadbolt::audit(&state, &ctx.open(), T0 + 11).unwrap();
+    let entries = nightlatch::audit(&state, &ctx.open(), T0 + 11).unwrap();
     let kinds: Vec<&str> = entries.iter().map(|e| e.kind.as_str()).collect();
     assert_eq!(kinds, ["enroll", "grant", "adopt", "grant"]);
     assert_eq!(entries[2].outcome, "adopted, keychain route");
@@ -994,11 +996,11 @@ fn adoption_on_the_keychain_route() {
     }
     // Every prior act still redeems.
     assert_eq!(
-        deadbolt::redeem(&state, &ctx.open(), &token, &read_scope(), T0 + 12).unwrap(),
+        nightlatch::redeem(&state, &ctx.open(), &token, &read_scope(), T0 + 12).unwrap(),
         VALUE
     );
     assert_eq!(
-        deadbolt::redeem(&state, &ctx.open(), &receipt.token, &read_scope(), T0 + 12).unwrap(),
+        nightlatch::redeem(&state, &ctx.open(), &receipt.token, &read_scope(), T0 + 12).unwrap(),
         VALUE
     );
 }
@@ -1008,7 +1010,7 @@ fn adoption_on_the_passphrase_route() {
     let ctx = Ctx::with_passphrase(PASSPHRASE);
     let dir = test_dir("adopt-passphrase");
     let (state, token) = plaintext_store(&ctx, &dir);
-    let value = deadbolt::redeem(
+    let value = nightlatch::redeem(
         &state,
         &ctx.creating(Route::Passphrase),
         &token,
@@ -1018,13 +1020,13 @@ fn adoption_on_the_passphrase_route() {
     .unwrap();
     assert_eq!(value, VALUE);
     let envelope = envelope_json(&state);
-    assert_eq!(envelope["format"], "deadbolt-envelope/1");
+    assert_eq!(envelope["format"], "nightlatch-envelope/1");
     assert_eq!(envelope["header"]["route"], "passphrase");
     // The document inside a passphrase envelope names no identifier.
     let document = passphrase_document_text(&ctx, &state);
     let document_json: serde_json::Value = serde_json::from_str(&document).unwrap();
     assert!(document_json.get("store_id").is_none());
-    let entries = deadbolt::audit(&state, &ctx.open(), T0 + 11).unwrap();
+    let entries = nightlatch::audit(&state, &ctx.open(), T0 + 11).unwrap();
     let kinds: Vec<&str> = entries.iter().map(|e| e.kind.as_str()).collect();
     assert_eq!(kinds, ["enroll", "grant", "adopt", "redeem"]);
     assert_eq!(entries[2].outcome, "adopted, passphrase route");
@@ -1039,7 +1041,7 @@ fn adoption_without_a_route_is_a_caller_error_and_writes_nothing() {
     let dir = test_dir("adopt-no-route");
     let (state, _) = plaintext_store(&ctx, &dir);
     let before = state_text(&state);
-    let err = deadbolt::audit(&state, &ctx.open(), T0).unwrap_err();
+    let err = nightlatch::audit(&state, &ctx.open(), T0).unwrap_err();
     assert!(matches!(err, Error::Caller(_)), "{err}");
     assert_eq!(
         format!("{err}"),
@@ -1056,7 +1058,7 @@ fn a_corrupt_plaintext_store_is_never_adopted() {
     let mut document: serde_json::Value = serde_json::from_str(&state_text(&state)).unwrap();
     document["audit"][1]["seq"] = serde_json::json!(7);
     let corrupted = write_store_file(&test_dir("adopt-corrupt-copy"), &document.to_string());
-    let err = deadbolt::grant(
+    let err = nightlatch::grant(
         &corrupted,
         &ctx.creating(Route::Keychain),
         "cache-key",
@@ -1081,14 +1083,14 @@ struct CliOutput {
 }
 
 fn run_cli_env(args: &[&str], passphrase: Option<&str>) -> CliOutput {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_deadbolt"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_nightlatch"));
     command.args(args);
     match passphrase {
         Some(value) => {
-            command.env("DEADBOLT_PASSPHRASE", value);
+            command.env("NIGHTLATCH_PASSPHRASE", value);
         }
         None => {
-            command.env_remove("DEADBOLT_PASSPHRASE");
+            command.env_remove("NIGHTLATCH_PASSPHRASE");
         }
     }
     let output = command.output().unwrap();
@@ -1310,8 +1312,8 @@ mod audit_r2_dka2 {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
 
-    use deadbolt::custody::{CustodyError, CustodyLoad, FixtureCustody, KeyCustody, StoreKey};
-    use deadbolt::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
+    use nightlatch::custody::{CustodyError, CustodyLoad, FixtureCustody, KeyCustody, StoreKey};
+    use nightlatch::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
 
     const VALUE: &str = "SYNTHETIC-TEST-VALUE-quiet-foxglove-7341";
     const PASSPHRASE: &str = "SYNTHETIC-TEST-VALUE-copper-lantern-9911";
@@ -1322,7 +1324,7 @@ mod audit_r2_dka2 {
     fn test_dir(tag: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!(
-            "deadbolt-audit-r2-dka2-test-{}-{tag}-{n}",
+            "nightlatch-audit-r2-dka2-test-{}-{tag}-{n}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1479,12 +1481,12 @@ mod audit_r2_dka2 {
         };
         let source_dir = test_dir("adoption-source");
         let source = source_dir.join("state.json");
-        deadbolt::enroll(&source, &creating, "cache-key", VALUE, &[read_scope()], T0).unwrap();
+        nightlatch::enroll(&source, &creating, "cache-key", VALUE, &[read_scope()], T0).unwrap();
         let raw = std::fs::read_to_string(&source).unwrap();
         let envelope: serde_json::Value = serde_json::from_str(&raw).unwrap();
         let salt = hex_bytes(envelope["header"]["kdf"]["salt"].as_str().unwrap());
         let salt: [u8; 16] = salt.try_into().unwrap();
-        let key = deadbolt::custody::derive_key(PASSPHRASE.as_bytes(), &salt)
+        let key = nightlatch::custody::derive_key(PASSPHRASE.as_bytes(), &salt)
             .expect("the pinned parameters derive a key");
         let document = decrypt_document(&raw, &key);
         let state = dir.join("state.json");
@@ -1508,8 +1510,8 @@ mod audit_r2_dka2 {
             custody: &custody,
             passphrase: &supply,
         };
-        let err =
-            deadbolt::enroll(&state, &unlock, "cache-key", VALUE, &[read_scope()], T0).unwrap_err();
+        let err = nightlatch::enroll(&state, &unlock, "cache-key", VALUE, &[read_scope()], T0)
+            .unwrap_err();
         assert!(matches!(err, Error::Io(_)), "{err}");
         let stored = custody.stored_ids();
         assert_eq!(stored.len(), 1);
@@ -1528,7 +1530,7 @@ mod audit_r2_dka2 {
             custody: &custody,
             passphrase: &supply,
         };
-        let err = deadbolt::audit(&state, &unlock, T0).unwrap_err();
+        let err = nightlatch::audit(&state, &unlock, T0).unwrap_err();
         assert!(matches!(err, Error::Io(_)), "{err}");
         let stored = custody.stored_ids();
         assert_eq!(stored.len(), 1);
@@ -1547,7 +1549,7 @@ mod audit_r2_dka2 {
             custody: &custody,
             passphrase: &supply,
         };
-        deadbolt::enroll(&state, &unlock, "cache-key", VALUE, &[read_scope()], T0).unwrap();
+        nightlatch::enroll(&state, &unlock, "cache-key", VALUE, &[read_scope()], T0).unwrap();
         let stored = custody.stored_ids();
         assert_eq!(stored.len(), 1);
         assert!(custody.deleted_ids().is_empty());
@@ -1559,9 +1561,9 @@ mod audit_r2_dka2 {
             passphrase: &supply,
         };
         let receipt =
-            deadbolt::grant(&state, &open, "cache-key", &read_scope(), 600, None, T0).unwrap();
+            nightlatch::grant(&state, &open, "cache-key", &read_scope(), 600, None, T0).unwrap();
         assert_eq!(
-            deadbolt::redeem(&state, &open, &receipt.token, &read_scope(), T0).unwrap(),
+            nightlatch::redeem(&state, &open, &receipt.token, &read_scope(), T0).unwrap(),
             VALUE
         );
     }
@@ -1586,8 +1588,8 @@ mod audit_r2_dka4 {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use deadbolt::custody::FixtureCustody;
-    use deadbolt::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
+    use nightlatch::custody::FixtureCustody;
+    use nightlatch::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
 
     const VALUE: &str = "SYNTHETIC-TEST-VALUE-quiet-foxglove-7341";
     const PASSPHRASE: &str = "SYNTHETIC-TEST-VALUE-copper-lantern-9911";
@@ -1598,7 +1600,7 @@ mod audit_r2_dka4 {
     fn test_dir(tag: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!(
-            "deadbolt-audit-r2-dka4-test-{}-{tag}-{n}",
+            "nightlatch-audit-r2-dka4-test-{}-{tag}-{n}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1653,7 +1655,7 @@ mod audit_r2_dka4 {
 
     /// Decrypt the document inside an envelope under a known key,
     /// the same helper shape tests/envelope.rs carries.
-    fn decrypt_document(raw: &str, key: &deadbolt::custody::StoreKey) -> String {
+    fn decrypt_document(raw: &str, key: &nightlatch::custody::StoreKey) -> String {
         use chacha20poly1305::aead::{Aead, Payload};
         use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce};
         let envelope: serde_json::Value = serde_json::from_str(raw).unwrap();
@@ -1687,12 +1689,12 @@ mod audit_r2_dka4 {
         };
         let source_dir = test_dir("adoption-source");
         let source = source_dir.join("state.json");
-        deadbolt::enroll(&source, &creating, "cache-key", VALUE, &[read_scope()], T0).unwrap();
+        nightlatch::enroll(&source, &creating, "cache-key", VALUE, &[read_scope()], T0).unwrap();
         let raw = std::fs::read_to_string(&source).unwrap();
         let envelope: serde_json::Value = serde_json::from_str(&raw).unwrap();
         let salt = hex_bytes(envelope["header"]["kdf"]["salt"].as_str().unwrap());
         let salt: [u8; 16] = salt.try_into().unwrap();
-        let key = deadbolt::custody::derive_key(PASSPHRASE.as_bytes(), &salt)
+        let key = nightlatch::custody::derive_key(PASSPHRASE.as_bytes(), &salt)
             .expect("the pinned parameters derive a key");
         let document = decrypt_document(&raw, &key);
         let state = dir.join("state.json");
@@ -1725,7 +1727,7 @@ mod audit_r2_dka4 {
             custody: &custody,
             passphrase: &source,
         };
-        let err = deadbolt::audit(&state, &unlock, T0).unwrap_err();
+        let err = nightlatch::audit(&state, &unlock, T0).unwrap_err();
         assert!(matches!(err, Error::Io(_)), "{err}");
         // The directory holds the lock file and the directory the
         // sabotage put in the state file's place, and no temporary
@@ -1749,7 +1751,7 @@ mod audit_r2_dka4 {
             custody: &custody,
             passphrase: &supply,
         };
-        let entries = deadbolt::audit(&state, &unlock, T0).unwrap();
+        let entries = nightlatch::audit(&state, &unlock, T0).unwrap();
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[1].kind, "adopt");
         assert_eq!(dir_entries(&dir), ["state.json", "state.json.lock"]);
@@ -1780,8 +1782,8 @@ mod audit_r3_dka5 {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use deadbolt::custody::FixtureCustody;
-    use deadbolt::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
+    use nightlatch::custody::FixtureCustody;
+    use nightlatch::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
 
     const VALUE: &str = "SYNTHETIC-TEST-VALUE-quiet-foxglove-7341";
     const PASSPHRASE: &str = "SYNTHETIC-TEST-VALUE-copper-lantern-9911";
@@ -1796,7 +1798,7 @@ mod audit_r3_dka5 {
     fn test_dir(tag: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!(
-            "deadbolt-audit-r3-dka5-test-{}-{tag}-{n}",
+            "nightlatch-audit-r3-dka5-test-{}-{tag}-{n}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1871,7 +1873,7 @@ mod audit_r3_dka5 {
 
     fn passphrase_store(ctx: &Ctx, dir: &Path) -> PathBuf {
         let state = dir.join("state.json");
-        deadbolt::enroll(
+        nightlatch::enroll(
             &state,
             &ctx.creating(Route::Passphrase),
             "cache-key",
@@ -1900,7 +1902,7 @@ mod audit_r3_dka5 {
     fn a_header_at_the_old_memory_ceiling_refuses_as_corruption() {
         let ctx = Ctx::new();
         let (state, text) = edited_store(&ctx, "old-memory-ceiling", 1_048_576, 3);
-        let err = deadbolt::audit(&state, &ctx.open(), T0).unwrap_err();
+        let err = nightlatch::audit(&state, &ctx.open(), T0).unwrap_err();
         assert!(matches!(err, Error::Corrupt(_)), "{err}");
         assert_eq!(format!("{err}"), KDF_RANGE);
         assert_eq!(state_text(&state), text, "the file must never be reset");
@@ -1910,7 +1912,7 @@ mod audit_r3_dka5 {
     fn a_header_at_the_old_time_ceiling_refuses_as_corruption() {
         let ctx = Ctx::new();
         let (state, text) = edited_store(&ctx, "old-time-ceiling", 65_536, 10);
-        let err = deadbolt::audit(&state, &ctx.open(), T0).unwrap_err();
+        let err = nightlatch::audit(&state, &ctx.open(), T0).unwrap_err();
         assert!(matches!(err, Error::Corrupt(_)), "{err}");
         assert_eq!(format!("{err}"), KDF_RANGE);
         assert_eq!(state_text(&state), text, "the file must never be reset");
@@ -1924,7 +1926,7 @@ mod audit_r3_dka5 {
         // the edited key costs this test short. The refusal is the
         // authentication wording, not the range wording.
         let (state, text) = edited_store(&ctx, "new-memory-ceiling", 262_144, 1);
-        let err = deadbolt::audit(&state, &ctx.open(), T0).unwrap_err();
+        let err = nightlatch::audit(&state, &ctx.open(), T0).unwrap_err();
         assert!(matches!(err, Error::Refusal(_)), "{err}");
         assert_eq!(format!("{err}"), LOCKED_BAD_KEY);
         assert_eq!(state_text(&state), text, "the file must never be reset");
@@ -1937,7 +1939,7 @@ mod audit_r3_dka5 {
         // range, paired with the floor memory cost to keep the
         // derivation the edited key costs this test short.
         let (state, text) = edited_store(&ctx, "new-time-ceiling", 8_192, 6);
-        let err = deadbolt::audit(&state, &ctx.open(), T0).unwrap_err();
+        let err = nightlatch::audit(&state, &ctx.open(), T0).unwrap_err();
         assert!(matches!(err, Error::Refusal(_)), "{err}");
         assert_eq!(format!("{err}"), LOCKED_BAD_KEY);
         assert_eq!(state_text(&state), text, "the file must never be reset");
@@ -1971,22 +1973,23 @@ mod audit_r6_dka27 {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use deadbolt::custody::FixtureCustody;
-    use deadbolt::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
+    use nightlatch::custody::FixtureCustody;
+    use nightlatch::{Error, PassphraseSource, Route, Scope, Unlock, Zeroizing};
 
     const VALUE: &str = "SYNTHETIC-TEST-VALUE-audit-r6-dka27";
     const PASSPHRASE: &str = "SYNTHETIC-TEST-VALUE-audit-r6-dka27-passphrase";
     const T0: i64 = 1_700_000_000;
 
-    const STATE_WORDING: &str = "the state file does not parse as the deadbolt-state/1 format";
-    const ENVELOPE_WORDING: &str = "the envelope does not parse as the deadbolt-envelope/1 format";
+    const STATE_WORDING: &str = "the state file does not parse as the nightlatch-state/1 format";
+    const ENVELOPE_WORDING: &str =
+        "the envelope does not parse as the nightlatch-envelope/1 format";
 
     static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
     fn test_dir(tag: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!(
-            "deadbolt-audit-r6-dka27-test-{}-{tag}-{n}",
+            "nightlatch-audit-r6-dka27-test-{}-{tag}-{n}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -2073,7 +2076,7 @@ mod audit_r6_dka27 {
     fn envelope_parts(ctx: &Ctx) -> Parts {
         let dir = test_dir("harvest");
         let state = dir.join("state.json");
-        deadbolt::enroll(
+        nightlatch::enroll(
             &state,
             &ctx.creating(Route::Keychain),
             "cache-key",
@@ -2099,10 +2102,10 @@ mod audit_r6_dka27 {
 
     fn assert_refuses_as(ctx: &Ctx, label: &str, text: &str, wording: &str) {
         let state = write_store_file(&test_dir(label), text);
-        let err = deadbolt::audit(&state, &ctx.open(), T0).unwrap_err();
+        let err = nightlatch::audit(&state, &ctx.open(), T0).unwrap_err();
         assert!(matches!(err, Error::Corrupt(_)), "{label}: {err}");
         assert_eq!(format!("{err}"), wording, "{label}");
-        let err = deadbolt::grant(
+        let err = nightlatch::grant(
             &state,
             &ctx.open(),
             "cache-key",
@@ -2133,7 +2136,7 @@ mod audit_r6_dka27 {
         let parts = envelope_parts(&ctx);
         let text = staged(
             &parts,
-            "\"format\":\"some-other-format\",\"format\":\"deadbolt-envelope/1\"",
+            "\"format\":\"some-other-format\",\"format\":\"nightlatch-envelope/1\"",
         );
         assert_refuses_as(&ctx, "dup-envelope-last", &text, ENVELOPE_WORDING);
     }
@@ -2151,7 +2154,7 @@ mod audit_r6_dka27 {
         let parts = envelope_parts(&ctx);
         let text = staged(
             &parts,
-            "\"format\":\"deadbolt-envelope/1\",\"format\":\"some-other-format\"",
+            "\"format\":\"nightlatch-envelope/1\",\"format\":\"some-other-format\"",
         );
         assert_refuses_as(&ctx, "dup-envelope-first", &text, STATE_WORDING);
     }
@@ -2193,14 +2196,14 @@ mod audit_r23_dka47 {
     //! Every fixture is synthetic and names itself as one. No test
     //! here touches a real keychain, and no store is opened.
 
-    use deadbolt::envelope::{Header, Kdf};
-    use deadbolt::Route;
+    use nightlatch::envelope::{Header, Kdf};
+    use nightlatch::Route;
 
     fn assert_eq_bound<T: Eq>() {}
 
     fn keychain_header() -> Header {
         Header {
-            payload: "deadbolt-state/1".to_string(),
+            payload: "nightlatch-state/1".to_string(),
             route: Route::Keychain,
             store: "a".repeat(64),
             kdf: None,
@@ -2209,7 +2212,7 @@ mod audit_r23_dka47 {
 
     fn passphrase_header() -> Header {
         Header {
-            payload: "deadbolt-state/1".to_string(),
+            payload: "nightlatch-state/1".to_string(),
             route: Route::Passphrase,
             store: "b".repeat(64),
             kdf: Some(Kdf {
@@ -2281,8 +2284,8 @@ mod audit_r27_dka48 {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use deadbolt::custody::{FixtureCustody, KeyCustody, StoreKey};
-    use deadbolt::{Error, PassphraseSource, Unlock, Zeroizing};
+    use nightlatch::custody::{FixtureCustody, KeyCustody, StoreKey};
+    use nightlatch::{Error, PassphraseSource, Unlock, Zeroizing};
 
     const PASSPHRASE: &str = "SYNTHETIC-TEST-VALUE-copper-lantern-9911";
     const T0: i64 = 1_700_000_000;
@@ -2291,14 +2294,14 @@ mod audit_r27_dka48 {
     const DOCUMENT_NOT_UTF8: &str =
         "the state document inside the envelope is not valid UTF-8 text";
     const DOCUMENT_UNPARSEABLE: &str =
-        "the state file does not parse as the deadbolt-state/1 format";
+        "the state file does not parse as the nightlatch-state/1 format";
 
     static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
     fn test_dir(tag: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!(
-            "deadbolt-audit-r27-dka48-test-{}-{tag}-{n}",
+            "nightlatch-audit-r27-dka48-test-{}-{tag}-{n}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -2352,7 +2355,7 @@ mod audit_r27_dka48 {
             )
             .unwrap();
         format!(
-            "{{\"ciphertext\":\"{}\",\"format\":\"deadbolt-envelope/1\",\"header\":{header_raw},\"nonce\":\"{}\"}}",
+            "{{\"ciphertext\":\"{}\",\"format\":\"nightlatch-envelope/1\",\"header\":{header_raw},\"nonce\":\"{}\"}}",
             hex(&ciphertext),
             hex(&nonce)
         )
@@ -2365,7 +2368,7 @@ mod audit_r27_dka48 {
         let key = StoreKey::new([3u8; 32]);
         custody.store_key(&store_id, &key).unwrap();
         let header = serde_json::json!({
-            "payload": "deadbolt-state/1",
+            "payload": "nightlatch-state/1",
             "route": "keychain",
             "store": store_id,
         });
@@ -2386,7 +2389,7 @@ mod audit_r27_dka48 {
             custody: &custody,
             passphrase: &supply,
         };
-        let err = deadbolt::audit(&state, &open, T0).unwrap_err();
+        let err = nightlatch::audit(&state, &open, T0).unwrap_err();
         assert!(matches!(err, Error::Corrupt(_)), "{err}");
         assert_eq!(format!("{err}"), FILE_NOT_UTF8);
         assert_eq!(std::fs::read(&state).unwrap(), bytes);
@@ -2403,7 +2406,7 @@ mod audit_r27_dka48 {
             custody: &custody,
             passphrase: &supply,
         };
-        let err = deadbolt::audit(&state, &open, T0).unwrap_err();
+        let err = nightlatch::audit(&state, &open, T0).unwrap_err();
         assert!(matches!(err, Error::Corrupt(_)), "{err}");
         assert_eq!(format!("{err}"), DOCUMENT_NOT_UTF8);
         assert_eq!(std::fs::read_to_string(&state).unwrap(), sealed);
@@ -2420,7 +2423,7 @@ mod audit_r27_dka48 {
             custody: &custody,
             passphrase: &supply,
         };
-        let err = deadbolt::audit(&state, &open, T0).unwrap_err();
+        let err = nightlatch::audit(&state, &open, T0).unwrap_err();
         assert!(matches!(err, Error::Corrupt(_)), "{err}");
         assert_eq!(format!("{err}"), DOCUMENT_UNPARSEABLE);
         assert_eq!(std::fs::read_to_string(&state).unwrap(), sealed);

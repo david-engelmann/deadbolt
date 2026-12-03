@@ -1,4 +1,4 @@
-//! Self-contained Rust quickstart for deadbolt.
+//! Self-contained Rust quickstart for nightlatch.
 //!
 //! Exercises credential enrollment on the Argon2id passphrase route,
 //! non-secret store status inspection, scoped capability grant minting,
@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use deadbolt::custody::{CustodyError, CustodyLoad, KeyCustody, StoreKey};
-use deadbolt::{
+use nightlatch::custody::{CustodyError, CustodyLoad, KeyCustody, StoreKey};
+use nightlatch::{
     audit, cutoff, enroll, grant, redeem, rekey, status, Error, GrantStatus, PassphraseSource,
     RedeemRefusal, Route, Scope, Unlock, Zeroizing,
 };
@@ -59,7 +59,7 @@ impl PassphraseSource for StaticPassphrase {
 }
 
 pub fn run_quickstart() -> Result<(), Box<dyn std::error::Error>> {
-    let temp = TempDir::create("deadbolt-quickstart")?;
+    let temp = TempDir::create("nightlatch-quickstart")?;
     let state_path = temp.0.join("vault.json");
     let keychain = UnusedKeychain;
     let pass_v1 = StaticPassphrase(b"SYNTHETIC-TEST-VALUE-passphrase-v1");
