@@ -205,3 +205,7 @@ Under docs/assets/hero.svg and docs/assets/architecture.svg the repository ships
 ## Live keychain malformed entry scope amendment
 
 This amendment clarifies the closing clause of Amendment, audit Round 12, finding DK-A38 under obligation DK-22 while leaving obligations DK-1 to DK-31 and the historical Round 12 text standing unedited in their own paragraphs, and leaving both deadbolt-state/1 and deadbolt-envelope/1 untouched. Under the portability amendment, continuous integration exercises an armed Secret Service custody round trip on Linux staging a well-formed key alone, so the platform backend that produces the malformed entry outcome of DK-A38 stands proven only where a test stages a malformed entry against a live keychain service, which no standing test does.
+
+## Release version parity v0.2.1 patch note
+
+Patch note recorded on 2026-12-02 for the v0.2.1 patch cut. The version figure 0.2.0 named in obligation DK-29 and the v0.2.0 git tag and GitHub Release figures named in obligation DK-30 stand superseded at 0.2.1 and v0.2.1 from this point forward while leaving all earlier paragraphs standing unedited as historical record. Every living manifest, release badge, install command, template placeholder, and diagram version seat carries 0.2.1, and the parity pins verify parity at 0.2.1 while leaving both deadbolt-state/1 and deadbolt-envelope/1 untouched.
