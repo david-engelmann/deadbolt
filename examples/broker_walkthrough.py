@@ -145,11 +145,13 @@ def main(argv: list[str] | None = None) -> int:
         child_env = dict(os.environ)
         child_env["NIGHTLATCH_PASSPHRASE"] = passphrase
         child_env["NIGHTLATCH_TOKEN"] = token
+        child_env["NIGHTLATCH_NEW_PASSPHRASE"] = "SYNTHETIC-TEST-VALUE-unused-new"
         verify_code = (
             "import os; "
             "assert os.environ.get('STORAGE_TOKEN') == 'SYNTHETIC-TEST-VALUE-storage-key'; "
             "assert 'NIGHTLATCH_TOKEN' not in os.environ; "
             "assert 'NIGHTLATCH_PASSPHRASE' not in os.environ; "
+            "assert 'NIGHTLATCH_NEW_PASSPHRASE' not in os.environ; "
             "print('child_env_verified')"
         )
         wrapped = subprocess.run(

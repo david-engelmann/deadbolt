@@ -2,9 +2,12 @@
 
 All notable changes to nightlatch are recorded in this file.
 
-## Unreleased
+## 0.3.0 on 2026-12-03
 
 - The project is renamed to nightlatch throughout, covering the crate, the binary, the environment variables, the keychain service name, and the state and envelope format tags. Stores written under the earlier format tags or keychain service name do not open with this build, and no fallback reads them. This is deliberate, and no compatibility path is kept. The release entries below are written with the current names, and the releases they describe shipped the identifiers that were current when they were cut.
+- Isolated the internal Unicode scanner into unpublished workspace crate `crates/codepoint_scan` so bare `cargo install nightlatch` and `cargo install --path .` install the single `nightlatch` binary (`DK-32`).
+- Added top-level `nightlatch completions {bash,zsh,fish,powershell}`, `cargo-binstall` metadata, and a checksum-verifying POSIX `install.sh` paired with `SHA256SUMS.txt` release aggregation and Crates.io OIDC trusted publishing (`DK-32`).
+- Shipped adaptive light/dark SVGs (`hero.svg`, `architecture.svg`, `safety-stack.svg`, `social-card.svg`), a searchable `mdBook` operator handbook (`book/` + `.github/workflows/docs.yml`), and browseable `docs/README.md` and `examples/README.md` indexes (`DK-32`).
 
 ## 0.2.1 on 2026-12-02
 

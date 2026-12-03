@@ -1,6 +1,11 @@
+[workspace]
+members = [".", "crates/codepoint_scan"]
+default-members = [".", "crates/codepoint_scan"]
+resolver = "2"
+
 [package]
 name = "nightlatch"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.91"
 default-run = "nightlatch"
@@ -8,11 +13,19 @@ description = "A secrets broker for agents, where a credential is enrolled once 
 license = "MIT"
 readme = "README.md"
 repository = "https://github.com/david-engelmann/nightlatch"
-homepage = "https://github.com/david-engelmann/nightlatch"
-documentation = "https://github.com/david-engelmann/nightlatch"
+homepage = "https://david-engelmann.github.io/nightlatch/"
+documentation = "https://docs.rs/nightlatch"
 keywords = ["secrets", "credentials", "keychain", "capability", "security"]
 categories = ["command-line-utilities", "cryptography"]
-exclude = [".github/**"]
+exclude = [".github/**", "book/**", "crates/**", "docs/assets/*-dark.svg", "docs/assets/*-light.svg", "docs/assets/social-card.*", "install.sh"]
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-v{ version }-{ target }.{ archive-format }"
+bin-dir = "{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-fmt = "zip"
 
 [lib]
 name = "nightlatch"
@@ -21,10 +34,6 @@ path = "src/lib.rs"
 [[bin]]
 name = "nightlatch"
 path = "src/bin/nightlatch.rs"
-
-[[bin]]
-name = "codepoint_scan"
-path = "src/bin/codepoint_scan.rs"
 
 [features]
 custody-fixture = []

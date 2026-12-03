@@ -322,6 +322,26 @@ fn read_value_file(path: &str) -> Result<String, Error> {
     Ok(stripped.to_string())
 }
 
+fn completions_script(shell: &str) -> Option<&'static str> {
+    match shell {
+        "bash" => Some(
+            "_nightlatch_completions() {\n    local cur prev\n    cur=\"${COMP_WORDS[COMP_CWORD]}\"\n    prev=\"${COMP_WORDS[COMP_CWORD-1]}\"\n    if [[ ${COMP_CWORD} -eq 1 ]]; then\n        COMPREPLY=( $(compgen -W \"enroll retire rotate replace grant redeem revoke cutoff audit status rekey completions -h --help -V --version --state --route\" -- \"${cur}\") )\n        return 0\n    fi\n    if [[ \"${prev}\" == \"completions\" ]]; then\n        COMPREPLY=( $(compgen -W \"bash zsh fish powershell\" -- \"${cur}\") )\n        return 0\n    fi\n    COMPREPLY=( $(compgen -W \"enroll retire rotate replace grant redeem revoke cutoff audit status rekey completions -h --help -V --version --state --route\" -- \"${cur}\") )\n}\ncomplete -F _nightlatch_completions nightlatch\n",
+        ),
+        "zsh" => Some(
+            "#compdef nightlatch\n_nightlatch() {\n    local -a subcommands\n    subcommands=('enroll' 'retire' 'rotate' 'replace' 'grant' 'redeem' 'revoke' 'cutoff' 'audit' 'status' 'rekey' 'completions')\n    if (( CURRENT == 2 )); then\n        _describe 'command' subcommands\n    elif [[ ${words[2]} == completions ]]; then\n        compadd bash zsh fish powershell\n    else\n        _files\n    fi\n}\ncompdef _nightlatch nightlatch\n",
+        ),
+        "fish" => Some(
+            "complete -c nightlatch -n '__fish_use_subcommand' -a 'enroll'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'retire'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'rotate'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'replace'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'grant'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'redeem'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'revoke'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'cutoff'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'audit'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'status'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'rekey'\ncomplete -c nightlatch -n '__fish_use_subcommand' -a 'completions'\ncomplete -c nightlatch -n '__fish_seen_subcommand_from completions' -a 'bash zsh fish powershell'\n",
+        ),
+        "powershell" => Some(
+            "Register-ArgumentCompleter -Native -CommandName nightlatch -ScriptBlock {\n    param($wordToComplete, $commandAst, $cursorPosition)\n    $items = @('enroll', 'retire', 'rotate', 'replace', 'grant', 'redeem', 'revoke', 'cutoff', 'audit', 'status', 'rekey', 'completions', '-h', '--help', '-V', '--version', '--state', '--route', 'bash', 'zsh', 'fish', 'powershell')\n    $items | Where-Object { $_ -like \"$wordToComplete*\" } | ForEach-Object {\n        [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)\n    }\n}\n",
+        ),
+        _ => None,
+    }
+}
+
+const COMPLETIONS_USAGE: &str =
+    "usage, nightlatch completions with one of bash, zsh, fish, powershell";
 const USAGE_TEXT: &str = "usage, nightlatch --state PATH with an optional --route keychain or passphrase and then one of enroll, retire, rotate, replace, grant, redeem, revoke, cutoff, audit, status, rekey";
 
 fn run(args: &[String]) -> Result<String, Error> {
@@ -331,6 +351,15 @@ fn run(args: &[String]) -> Result<String, Error> {
             "-V" | "--version" => return Ok(format!("nightlatch {}\n", env!("CARGO_PKG_VERSION"))),
             _ => {}
         }
+    }
+    if args.first().map(String::as_str) == Some("completions") {
+        return match args.get(1).map(String::as_str) {
+            Some("-h" | "--help") if args.len() == 2 => Ok(format!("{COMPLETIONS_USAGE}\n")),
+            Some(shell) if args.len() == 2 => completions_script(shell)
+                .map(str::to_string)
+                .ok_or_else(|| caller("the completions shell is bash, zsh, fish, or powershell")),
+            _ => Err(caller(COMPLETIONS_USAGE)),
+        };
     }
     if args.len() < 3 || args[0] != "--state" {
         return Err(caller(USAGE_TEXT));

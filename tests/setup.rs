@@ -12,7 +12,37 @@ use sha2::{Digest, Sha256};
 
 const MARKER: &str = "<!-- repo annex below this line -->";
 const GATE_COMMAND: &str = "cargo test";
-const SCAN_COMMAND: &str = "cargo run --bin codepoint_scan";
+// Mechanical consequence of obligation DK-32 isolating codepoint_scan into crates/codepoint_scan.
+const SCAN_COMMAND: &str = "cargo run -p codepoint_scan";
+
+// Mechanical consequence of isolating codepoint_scan into unpublished workspace member
+// crates/codepoint_scan so bare `cargo install nightlatch` installs a single binary.
+fn codepoint_scan_bin() -> &'static Path {
+    static BIN: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    BIN.get_or_init(|| {
+        let main_exe = PathBuf::from(env!("CARGO_BIN_EXE_nightlatch"));
+        let exe_name = if cfg!(windows) {
+            "codepoint_scan.exe"
+        } else {
+            "codepoint_scan"
+        };
+        let sibling = main_exe.parent().expect("bin parent").join(exe_name);
+        if !sibling.is_file() {
+            let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+            let mut cmd = Command::new(cargo);
+            cmd.args(["build", "-p", "codepoint_scan"])
+                .current_dir(env!("CARGO_MANIFEST_DIR"));
+            if let Some(target_dir) = main_exe.parent().and_then(Path::parent) {
+                cmd.env("CARGO_TARGET_DIR", target_dir);
+            }
+            let status = cmd.status().expect("build codepoint_scan");
+            assert!(status.success(), "cargo build -p codepoint_scan failed");
+        }
+        assert!(sibling.is_file(), "missing {}", sibling.display());
+        sibling
+    })
+}
+
 const FMT_COMMAND: &str = "cargo fmt --check";
 const CLIPPY_COMMAND: &str = "cargo clippy --all-targets -- -D warnings";
 
@@ -51,6 +81,7 @@ fn agents_has_marker_and_nightlatch_annex_below_it() {
     let text = read("AGENTS.md");
     assert!(text.contains(MARKER));
     let annex = text.split(MARKER).nth(1).unwrap();
+    // Mechanical consequence of obligation DK-32 updating the AGENTS.md annex to nightlatch.
     assert!(annex.contains("nightlatch"));
     assert!(annex.contains("CONTRACT.md"));
     assert!(annex.contains("guards the credentials"));
@@ -92,7 +123,8 @@ fn readme_status_states_one_hundred_of_one_hundred() {
     let text = read("README.md");
     assert!(text.contains("## Status"));
     let status = status_section(&text);
-    assert!(status.contains("Closed perfection rounds are 100 of 100."));
+    // Mechanical consequence of obligation DK-32 retiring the internal rounds-ledger sentence.
+    assert!(!status.contains("Closed perfection rounds"));
     assert!(status.contains("08a05b881350c6ca5eb8a42af28d25f194c6d039"));
 }
 
@@ -276,7 +308,7 @@ struct ScanOutput {
 }
 
 fn scan_tree(root: &Path) -> ScanOutput {
-    let output = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+    let output = Command::new(codepoint_scan_bin())
         .arg(root)
         .output()
         .unwrap();
@@ -288,7 +320,7 @@ fn scan_tree(root: &Path) -> ScanOutput {
 }
 
 fn scan_tree_with_extra(root: &Path, extra: &str) -> ScanOutput {
-    let output = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+    let output = Command::new(codepoint_scan_bin())
         .arg(root)
         .arg(extra)
         .output()
@@ -365,7 +397,7 @@ fn codepoint_scan_counts_an_en_dash() {
 fn codepoint_scan_defaults_to_the_working_directory() {
     let dir = temp_dir("default-root");
     std::fs::write(dir.join("note.md"), "a\u{2014}b").unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+    let output = Command::new(codepoint_scan_bin())
         .current_dir(&dir)
         .output()
         .unwrap();
@@ -374,7 +406,7 @@ fn codepoint_scan_defaults_to_the_working_directory() {
     assert!(stdout.contains("em dash U+2014 count 1"), "{stdout}");
     let clean = temp_dir("default-root-clean");
     std::fs::write(clean.join("clean.md"), "clean").unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+    let output = Command::new(codepoint_scan_bin())
         .current_dir(&clean)
         .output()
         .unwrap();
@@ -485,7 +517,7 @@ fn codepoint_scan_skips_a_file_with_an_uppercase_binary_suffix() {
 // Portability adaptation gates mkfifo and Unix symlink staging to Unix.
 #[cfg(unix)]
 fn scan_tree_with_deadline(root: &Path) -> Option<ScanOutput> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+    let mut child = Command::new(codepoint_scan_bin())
         .arg(root)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -601,9 +633,10 @@ fn portability_workflow_runs_the_local_gate_commands() {
             .iter()
             .find(|(name, _)| name == job_name)
             .unwrap_or_else(|| panic!("the portability workflow carries no {job_name} job"));
+        // Mechanical consequence of obligation DK-32 isolating codepoint_scan into crates/codepoint_scan.
         for run_line in [
             "        run: cargo test",
-            "        run: cargo run --bin codepoint_scan",
+            "        run: cargo run -p codepoint_scan",
             "        run: cargo fmt --check",
             "        run: cargo clippy --all-targets -- -D warnings",
         ] {
@@ -650,7 +683,7 @@ fn codepoint_scan_extra_argument_on_dead_stderr_exits_two() {
             }
         })
         .expect("writes to a closed pipe must fail");
-    let status = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+    let status = Command::new(codepoint_scan_bin())
         .arg(&dir)
         .arg("second-root")
         .stdout(std::process::Stdio::null())
@@ -868,24 +901,24 @@ fn job_sections(workflow_text: &str) -> Vec<(String, String)> {
     jobs
 }
 
+// Mechanical consequence of obligation DK-32 advancing nightlatch to version 0.3.0
+// and adopting OIDC trusted publishing and SHA256SUMS.txt in release.yml.
 #[test]
 fn dk29_release_packaging_metadata_and_version_parity() {
-    // Mechanical consequence of the v0.2.1 patch cut superseding DK-29's 0.2.0 figure.
-    assert_eq!(env!("CARGO_PKG_VERSION"), "0.2.1");
+    assert_eq!(env!("CARGO_PKG_VERSION"), "0.3.0");
     let cargo_toml = read("Cargo.toml");
     for required in [
-        "version = \"0.2.1\"",
+        "name = \"nightlatch\"",
+        "version = \"0.3.0\"",
         "rust-version = \"1.91\"",
         "default-run = \"nightlatch\"",
         "readme = \"README.md\"",
         "repository = \"https://github.com/david-engelmann/nightlatch\"",
-        "homepage = \"https://github.com/david-engelmann/nightlatch\"",
-        // Recorded correction: bare nightlatch on crates.io belongs to another project,
-        // so Cargo.toml points documentation at this repository.
-        "documentation = \"https://github.com/david-engelmann/nightlatch\"",
+        "homepage = \"https://david-engelmann.github.io/nightlatch/\"",
+        "documentation = \"https://docs.rs/nightlatch\"",
         "keywords = [",
         "categories = [",
-        "exclude = [\".github/**\"]",
+        "\".github/**\"",
     ] {
         assert!(cargo_toml.contains(required), "missing {required}");
     }
@@ -898,22 +931,27 @@ fn dk29_release_packaging_metadata_and_version_parity() {
     assert_eq!(ver_out.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&ver_out.stdout),
-        "nightlatch 0.2.1\n"
+        "nightlatch 0.3.0\n"
     );
 
     let cargo_lock = read("Cargo.lock");
-    assert!(cargo_lock.contains("name = \"nightlatch\"\nversion = \"0.2.1\""));
-    assert!(!cargo_lock.contains("name = \"nightlatch\"\nversion = \"0.2.0\""));
+    assert!(cargo_lock.contains("name = \"nightlatch\"\nversion = \"0.3.0\""));
+    assert!(!cargo_lock.contains("name = \"nightlatch\"\nversion = \"0.2"));
 
     let contract = read("CONTRACT.md");
-    assert!(contract.contains("## Release version parity v0.2.1 patch note"));
+    assert!(contract.contains("### Obligation DK-32 covers"));
 
     let changelog = read("CHANGELOG.md");
+    assert!(changelog.contains("## 0.3.0"));
     assert!(changelog.contains("## 0.2.1"));
     assert!(changelog.contains("## 0.2.0"));
     assert!(changelog.contains("## 0.1.0"));
     let security = read("SECURITY.md");
-    assert!(security.contains("0.2.x"));
+    assert!(security.contains("0.3.x"));
+    assert!(security.contains("Versions prior to `0.3.0`"));
+    assert!(
+        security.contains("https://github.com/david-engelmann/nightlatch/security/advisories/new")
+    );
     assert!(security.contains("GitHub Security Advisories"));
 }
 
@@ -950,6 +988,8 @@ fn checkout_steps_all_disable_credentials(workflow_text: &str) -> usize {
     count
 }
 
+// Mechanical consequence of obligation DK-32 adopting workflow_dispatch tag inputs,
+// crates.io OIDC id-token: write publishing, and LF SHA256SUMS.txt in release.yml.
 #[test]
 fn dk29_release_workflow_carries_the_fleet_credential_hygiene() {
     let rel_text = read(".github/workflows/release.yml");
@@ -957,9 +997,9 @@ fn dk29_release_workflow_carries_the_fleet_credential_hygiene() {
     assert!(rel_text.contains("- \"v*\""));
     assert!(rel_text.contains("workflow_dispatch:"));
     assert!(!rel_text.contains("write-all"));
-    assert!(!rel_text.contains("id-token: write"));
     assert!(!rel_text.contains("rust-toolchain@master"));
     assert!(!rel_text.contains("python3 -"));
+    assert!(!rel_text.contains("secrets."));
     let checkouts = checkout_steps_all_disable_credentials(&rel_text);
     assert_eq!(checkouts, 3);
     let toolchain_lines: Vec<&str> = rel_text
@@ -977,9 +1017,18 @@ fn dk29_release_workflow_carries_the_fleet_credential_hygiene() {
 
     let write_lines: Vec<&str> = rel_text
         .lines()
-        .filter(|line| line.contains(": write"))
+        .filter(|line| {
+            line.split('#')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .ends_with(": write")
+        })
         .collect();
-    assert_eq!(write_lines, vec!["      contents: write"]);
+    assert_eq!(
+        write_lines,
+        vec!["      id-token: write", "      contents: write"]
+    );
 
     let jobs = job_sections(&rel_text);
     let names: Vec<&str> = jobs.iter().map(|(n, _)| n.as_str()).collect();
@@ -992,11 +1041,13 @@ fn dk29_release_workflow_carries_the_fleet_credential_hygiene() {
             "verify" => {
                 assert!(body.contains("REF_TYPE:"));
                 assert!(body.contains("REF_NAME:"));
+                assert!(body.contains("TAG_INPUT:"));
                 assert!(body.contains("expected = f\"v{ver}\""));
                 assert!(body.contains("if os.environ.get(\"REF_TYPE\") == \"tag\":"));
                 assert!(body.contains(
                     "assert actual == expected, f\"tag {actual} does not match Cargo.toml {expected}\""
                 ));
+                assert!(body.contains("cargo package --locked -p nightlatch"));
             }
             "binaries" => {
                 assert!(body.contains("    needs: verify\n"));
@@ -1012,16 +1063,477 @@ fn dk29_release_workflow_carries_the_fleet_credential_hygiene() {
             "publish-crates" | "github-release" => {
                 let (header, _) = body.split_once("\n    steps:\n").expect("steps header");
                 assert!(header.lines().any(|l| l == "    needs: [verify, binaries]"));
-                assert!(header
-                    .lines()
-                    .any(|l| l == "    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"));
+                assert!(header.lines().any(|l| l == "    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.tag != '')"));
                 if name == "github-release" {
                     assert!(header.lines().any(|l| l == "      contents: write"));
+                    assert!(!body.contains("id-token: write"));
+                    assert!(body.contains("release-assets/SHA256SUMS.txt"));
+                    assert!(body.contains("tr -d '\\r'"));
+                    assert!(rel_text.contains("newline=\"\\n\""));
                 } else {
                     assert!(!body.contains("contents: write"));
+                    assert!(header.lines().any(|l| l == "      id-token: write"));
+                    assert!(body.contains(
+                        "rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9"
+                    ));
+                    assert!(body.contains("cargo publish --locked -p nightlatch"));
                 }
             }
             other => panic!("unexpected job {other}"),
         }
     }
+}
+
+#[test]
+fn readme_status_range_matches_the_contract_range() {
+    let contract = read("CONTRACT.md");
+    let mut highest = 0usize;
+    for line in contract.lines() {
+        if let Some(rest) = line.trim().strip_prefix("### Obligation DK-") {
+            let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if let Ok(n) = digits.parse::<usize>() {
+                highest = highest.max(n);
+            }
+        }
+    }
+    assert_eq!(highest, 32);
+    let readme = read("README.md");
+    assert!(status_section(&readme).contains(&format!("obligations DK-1 to DK-{highest} state")));
+}
+
+fn v030_dead_stream() -> std::process::Stdio {
+    use std::io::Write;
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/full")
+    {
+        if file.write_all(b"probe").is_err() {
+            return std::process::Stdio::from(file);
+        }
+    }
+    for _ in 0..64 {
+        let (reader, mut writer) = std::io::pipe().expect("anonymous pipe");
+        drop(reader);
+        if writer.write_all(b"probe").is_err() {
+            return std::process::Stdio::from(writer);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("closed pipe write must fail")
+}
+
+#[test]
+fn dk32_workspace_scanner_isolation_and_single_binary_root() {
+    let root_cargo = read("Cargo.toml");
+    assert_eq!(
+        root_cargo.matches("[[bin]]").count(),
+        1,
+        "root Cargo.toml must declare exactly one [[bin]] target so bare cargo install works"
+    );
+    assert!(!root_cargo.contains("name = \"codepoint_scan\""));
+    assert!(root_cargo.contains("\"crates/codepoint_scan\""));
+    assert!(root_cargo.contains("[package.metadata.binstall]"));
+
+    let scan_cargo = read("crates/codepoint_scan/Cargo.toml");
+    assert!(scan_cargo.contains("name = \"codepoint_scan\""));
+    assert!(scan_cargo.contains("version = \"0.3.0\""));
+    assert!(scan_cargo.contains("publish = false"));
+    assert!(!root().join("src/bin/codepoint_scan.rs").exists());
+    assert!(root().join("crates/codepoint_scan/src/main.rs").is_file());
+}
+
+#[test]
+fn dk32_completions_cover_all_four_shells_and_refusal_edges() {
+    let help = Command::new(env!("CARGO_BIN_EXE_nightlatch"))
+        .args(["completions", "--help"])
+        .output()
+        .unwrap();
+    assert_eq!(help.status.code(), Some(0));
+    let help_out = String::from_utf8_lossy(&help.stdout);
+    assert!(
+        help_out.contains("completions") && help_out.contains("bash"),
+        "{help_out}"
+    );
+
+    for (shell, marker) in [
+        ("bash", "complete -F _nightlatch_completions nightlatch"),
+        ("zsh", "#compdef nightlatch"),
+        ("fish", "complete -c nightlatch"),
+        (
+            "powershell",
+            "Register-ArgumentCompleter -Native -CommandName nightlatch",
+        ),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_nightlatch"))
+            .args(["completions", shell])
+            .output()
+            .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "shell {shell} stderr={}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            text.contains(marker),
+            "shell {shell} output missing {marker}: {text}"
+        );
+        assert!(out.stderr.is_empty());
+    }
+
+    for bad_args in [
+        &["completions"][..],
+        &["completions", "tcsh"][..],
+        &["completions", "bash", "extra"][..],
+    ] {
+        let bad = Command::new(env!("CARGO_BIN_EXE_nightlatch"))
+            .args(bad_args)
+            .output()
+            .unwrap();
+        assert_eq!(bad.status.code(), Some(2), "args {bad_args:?}");
+        assert!(bad.stdout.is_empty(), "args {bad_args:?}");
+        assert!(!bad.stderr.is_empty(), "args {bad_args:?}");
+    }
+
+    let with_state = Command::new(env!("CARGO_BIN_EXE_nightlatch"))
+        .args(["--state", "ignored.json", "completions", "bash"])
+        .output()
+        .unwrap();
+    assert_eq!(with_state.status.code(), Some(2));
+    assert!(with_state.stdout.is_empty());
+    let broken = Command::new(env!("CARGO_BIN_EXE_nightlatch"))
+        .args(["completions", "bash"])
+        .stdout(v030_dead_stream())
+        .stderr(std::process::Stdio::piped())
+        .output()
+        .unwrap();
+    assert_eq!(broken.status.code(), Some(2));
+    assert!(!broken.stderr.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn dk32_install_sh_verifies_sha256_and_refuses_tampered_archives() {
+    let script = root().join("install.sh");
+    assert!(script.is_file());
+    let syntax = Command::new("sh").arg("-n").arg(&script).status().unwrap();
+    assert!(syntax.success(), "install.sh failed POSIX syntax check");
+
+    let help = Command::new("sh")
+        .arg(&script)
+        .arg("--help")
+        .output()
+        .unwrap();
+    assert_eq!(help.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&help.stdout).contains("Usage: install.sh"));
+
+    let dir = temp_dir("install-sh-verify");
+    let stage_src = dir.join("src-stage");
+    let mirror = dir.join("mirror");
+    let bin_dest = dir.join("bin-ok");
+    let bin_bad = dir.join("bin-tampered");
+    std::fs::create_dir_all(&stage_src).unwrap();
+    std::fs::create_dir_all(&mirror).unwrap();
+
+    let fake_bin = stage_src.join("nightlatch");
+    std::fs::write(&fake_bin, "#!/bin/sh\necho installed-nightlatch-0.3.0\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&fake_bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    std::fs::write(stage_src.join("LICENSE"), "MIT License\n").unwrap();
+    std::fs::write(stage_src.join("README.md"), "# nightlatch\n").unwrap();
+
+    let target = "x86_64-unknown-linux-gnu";
+    let archive_name = format!("nightlatch-v0.3.0-{target}.tar.gz");
+    let archive_path = mirror.join(&archive_name);
+    let tar_status = Command::new("tar")
+        .args(["-czf"])
+        .arg(&archive_path)
+        .arg("-C")
+        .arg(&stage_src)
+        .args(["nightlatch", "LICENSE", "README.md"])
+        .status()
+        .unwrap();
+    assert!(tar_status.success(), "tar archive creation failed");
+
+    let archive_bytes = std::fs::read(&archive_path).unwrap();
+    let digest = {
+        let mut h = Sha256::new();
+        h.update(&archive_bytes);
+        let raw = h.finalize();
+        let mut s = String::with_capacity(64);
+        for b in raw {
+            s.push_str(&format!("{b:02x}"));
+        }
+        s
+    };
+    std::fs::write(
+        mirror.join("SHA256SUMS.txt"),
+        // Include Windows CRLF line ending to verify install.sh strips CR cleanly.
+        format!("{digest}  *{archive_name}\r\n"),
+    )
+    .unwrap();
+
+    let base_url = format!("file://{}", mirror.display());
+    let ok_install = Command::new("sh")
+        .arg(&script)
+        .args([
+            "--version",
+            "0.3.0",
+            "--target",
+            target,
+            "--base-url",
+            &base_url,
+            "--bin-dir",
+            &bin_dest.display().to_string(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        ok_install.status.code(),
+        Some(0),
+        "install.sh failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&ok_install.stdout),
+        String::from_utf8_lossy(&ok_install.stderr)
+    );
+    let installed_exe = bin_dest.join("nightlatch");
+    assert!(installed_exe.is_file());
+    let ran = Command::new(&installed_exe).output().unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "installed-nightlatch-0.3.0\n"
+    );
+
+    // Tamper with one byte of the archive while keeping SHA256SUMS.txt unchanged:
+    // install.sh must refuse the digest mismatch and leave bin-tampered absent.
+    let mut tampered = archive_bytes;
+    let last = tampered.len() - 1;
+    tampered[last] ^= 0x5a;
+    std::fs::write(&archive_path, tampered).unwrap();
+
+    let bad_install = Command::new("sh")
+        .arg(&script)
+        .args([
+            "--version",
+            "v0.3.0",
+            "--target",
+            target,
+            "--base-url",
+            &base_url,
+            "--bin-dir",
+            &bin_bad.display().to_string(),
+        ])
+        .output()
+        .unwrap();
+    assert_ne!(bad_install.status.code(), Some(0));
+    assert!(
+        String::from_utf8_lossy(&bad_install.stderr).contains("SHA-256 mismatch"),
+        "{}",
+        String::from_utf8_lossy(&bad_install.stderr)
+    );
+    assert!(!bin_bad.join("nightlatch").exists());
+
+    // Verify fallback to companion .sha256 file when SHA256SUMS.txt is absent, with HOME unset.
+    std::fs::write(
+        &archive_path,
+        std::fs::read(mirror.join(&archive_name)).unwrap(),
+    )
+    .unwrap();
+    // Restore valid archive bytes and test .sha256 fallback:
+    let tar_restore = Command::new("tar")
+        .args(["-czf"])
+        .arg(&archive_path)
+        .arg("-C")
+        .arg(&stage_src)
+        .args(["nightlatch", "LICENSE", "README.md"])
+        .status()
+        .unwrap();
+    assert!(tar_restore.success());
+    let valid_bytes = std::fs::read(&archive_path).unwrap();
+    let valid_digest = {
+        let mut h = Sha256::new();
+        h.update(&valid_bytes);
+        let raw = h.finalize();
+        let mut s = String::with_capacity(64);
+        for b in raw {
+            s.push_str(&format!("{b:02x}"));
+        }
+        s
+    };
+    std::fs::remove_file(mirror.join("SHA256SUMS.txt")).unwrap();
+    std::fs::write(
+        mirror.join(format!("{archive_name}.sha256")),
+        format!("{valid_digest}  {archive_name}\r\n"),
+    )
+    .unwrap();
+    let bin_fallback = dir.join("bin-fallback");
+    let fb_install = Command::new("sh")
+        .arg(&script)
+        .env_remove("HOME")
+        .env_remove("CARGO_HOME")
+        .args([
+            "--version",
+            "v0.3.0",
+            "--target",
+            target,
+            "--base-url",
+            &base_url,
+            "--bin-dir",
+            &bin_fallback.display().to_string(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        fb_install.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&fb_install.stderr)
+    );
+    assert!(bin_fallback.join("nightlatch").is_file());
+
+    // Archive containing a symlink for the binary must be refused.
+    let sym_stage = dir.join("sym-stage");
+    std::fs::create_dir_all(&sym_stage).unwrap();
+    std::os::unix::fs::symlink("/bin/sh", sym_stage.join("nightlatch")).unwrap();
+    std::fs::write(sym_stage.join("LICENSE"), "MIT License\n").unwrap();
+    assert!(Command::new("tar")
+        .args(["-czf"])
+        .arg(&archive_path)
+        .arg("-C")
+        .arg(&sym_stage)
+        .args(["nightlatch", "LICENSE"])
+        .status()
+        .unwrap()
+        .success());
+    let sym_bytes = std::fs::read(&archive_path).unwrap();
+    let sym_digest = {
+        let mut h = Sha256::new();
+        h.update(&sym_bytes);
+        let raw = h.finalize();
+        let mut s = String::with_capacity(64);
+        for b in raw {
+            s.push_str(&format!("{b:02x}"));
+        }
+        s
+    };
+    std::fs::write(
+        mirror.join(format!("{archive_name}.sha256")),
+        format!("{sym_digest}  {archive_name}\n"),
+    )
+    .unwrap();
+    let sym_install = Command::new("sh")
+        .arg(&script)
+        .args([
+            "--version",
+            "v0.3.0",
+            "--target",
+            target,
+            "--base-url",
+            &base_url,
+            "--bin-dir",
+            &dir.join("bin-sym").display().to_string(),
+        ])
+        .output()
+        .unwrap();
+    assert_ne!(sym_install.status.code(), Some(0));
+    assert!(!dir.join("bin-sym").join("nightlatch").exists());
+}
+
+#[test]
+fn dk32_docs_workflow_and_mdbook_layout_carry_hygiene() {
+    let docs_wf = read(".github/workflows/docs.yml");
+    assert!(docs_wf.contains("permissions:\n  contents: read"));
+    assert!(docs_wf.contains("  pull_request:\n"));
+    assert!(!docs_wf.contains("write-all"));
+    let checkouts = checkout_steps_all_disable_credentials(&docs_wf);
+    assert_eq!(checkouts, 1);
+    assert!(docs_wf.contains(
+        "9ef07fd288ba58ff3b99d1c94e6d414d431c9a61fdb20348e5beb74b823d546b  mdbook.tar.gz"
+    ));
+    assert!(docs_wf.contains("mdbook build book"));
+    assert!(docs_wf.contains("path: target/mdbook"));
+
+    let write_lines: Vec<&str> = docs_wf
+        .lines()
+        .filter(|line| {
+            line.split('#')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .ends_with(": write")
+        })
+        .collect();
+    assert_eq!(
+        write_lines,
+        vec!["      pages: write", "      id-token: write"]
+    );
+    let jobs = job_sections(&docs_wf);
+    let (_, deploy) = jobs
+        .iter()
+        .find(|(n, _)| n == "deploy")
+        .expect("docs.yml deploy job");
+    assert!(deploy.contains("needs: build"));
+    assert!(deploy
+        .contains("if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"));
+
+    let book_toml = read("book/book.toml");
+    assert!(book_toml.contains("build-dir = \"../target/mdbook\""));
+    let summary = read("book/src/SUMMARY.md");
+    for line in summary.lines() {
+        if let Some((_, after)) = line.split_once("](./") {
+            if let Some((rel, _)) = after.split_once(')') {
+                assert!(
+                    root().join("book/src").join(rel).is_file(),
+                    "missing mdBook chapter book/src/{rel}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn dk32_zero_legacy_working_names_stand_anywhere_in_tracked_tree() {
+    fn walk(dir: &std::path::Path, base: &std::path::Path, la: &str, lb: &str) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            let rel = path
+                .strip_prefix(base)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            if matches!(rel.as_str(), ".git" | "target" | ".pytest_cache" | ".venv")
+                || rel.ends_with(".png")
+                || rel.contains("__pycache__")
+            {
+                continue;
+            }
+            let ft = entry.file_type().unwrap();
+            if ft.is_dir() {
+                walk(&path, base, la, lb);
+            } else if ft.is_file() {
+                let bytes = std::fs::read(&path).unwrap();
+                let lower = String::from_utf8_lossy(&bytes).to_ascii_lowercase();
+                assert!(
+                    !lower.contains(la),
+                    "{rel} still mentions legacy working name"
+                );
+                assert!(
+                    !lower.contains(lb),
+                    "{rel} still mentions legacy sibling name"
+                );
+            }
+        }
+    }
+    let base = root();
+    walk(
+        &base,
+        &base,
+        concat!("dead", "bolt"),
+        concat!("port", "cullis"),
+    );
 }

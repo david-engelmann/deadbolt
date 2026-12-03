@@ -12,6 +12,23 @@
 //! file now holds the envelope and the document stands inside it.
 //! The envelope's own pins stand in tests/envelope.rs.
 
+// Mechanical consequence of obligation DK-32 isolating codepoint_scan into crates/codepoint_scan.
+fn codepoint_scan_bin() -> std::path::PathBuf {
+    let exe = std::path::PathBuf::from(env!("CARGO_BIN_EXE_nightlatch"));
+    let dir = exe.parent().expect("bin dir");
+    let cand = dir.join(format!("codepoint_scan{}", std::env::consts::EXE_SUFFIX));
+    if cand.is_file() {
+        return cand;
+    }
+    let status = std::process::Command::new(env!("CARGO"))
+        .args(["build", "--locked", "-p", "codepoint_scan"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .status()
+        .expect("cargo build -p codepoint_scan");
+    assert!(status.success());
+    cand
+}
+
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -3688,7 +3705,7 @@ mod audit_r3_dka9 {
 
     #[test]
     fn the_scanner_answers_a_non_unicode_argument_as_a_scan_error() {
-        let output = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+        let output = Command::new(crate::codepoint_scan_bin())
             .arg(non_unicode_argument())
             .output()
             .unwrap();
@@ -3791,7 +3808,7 @@ mod audit_r5_dka23 {
     }
 
     fn run_scanner(root: &Path) -> CliOutput {
-        let output = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+        let output = Command::new(crate::codepoint_scan_bin())
             .arg(root)
             .stdout(full_stream())
             .output()
@@ -3804,7 +3821,7 @@ mod audit_r5_dka23 {
     }
 
     fn run_scanner_with_surplus_on_full_stderr(root: &Path) -> CliOutput {
-        let output = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+        let output = Command::new(crate::codepoint_scan_bin())
             .arg(root)
             .arg("second-root")
             .stdout(Stdio::piped())
@@ -3833,7 +3850,7 @@ mod audit_r5_dka23 {
     }
 
     fn run_scanner_with_non_unicode_argument_on_full_stderr() -> CliOutput {
-        let output = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+        let output = Command::new(crate::codepoint_scan_bin())
             .arg(non_unicode_argument())
             .stdout(Stdio::piped())
             .stderr(full_stream())
@@ -3847,7 +3864,7 @@ mod audit_r5_dka23 {
     }
 
     fn run_scanner_with_full_stderr(root: &Path) -> CliOutput {
-        let output = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+        let output = Command::new(crate::codepoint_scan_bin())
             .arg(root)
             .stdout(Stdio::piped())
             .stderr(full_stream())
@@ -3861,7 +3878,7 @@ mod audit_r5_dka23 {
     }
 
     fn run_scanner_with_both_streams_full(root: &Path) -> CliOutput {
-        let output = Command::new(env!("CARGO_BIN_EXE_codepoint_scan"))
+        let output = Command::new(crate::codepoint_scan_bin())
             .arg(root)
             .stdout(full_stream())
             .stderr(full_stream())

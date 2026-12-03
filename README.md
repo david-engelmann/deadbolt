@@ -4,9 +4,9 @@
 
 A secrets broker for agents, where a credential is enrolled once and tools redeem scoped, expiring capability tokens so the real key never touches the agent process, with the store encrypted on disk under a key the operating system keychain holds and a passphrase route as the fallback.
 
-Nightlatch is one local binary backed by a Rust library, working over one state file. An operator enrolls a credential once, naming the scopes it may be granted for and taking the value from a file, never from an argument. A tool then asks for a grant against one enrolled scope and receives a capability token, and the state keeps only the hash of that token. Redeem presents the token and returns the real value only while the grant stands live for exactly the scope it names, and every refusal names its reason. The state document sits inside an encrypted envelope on disk, sealed under a key the operating system keychain holds, or under a key derived from a passphrase on a machine where no keychain service answers. Ironpost guards the calls, nightlatch guards the credentials the calls ask for.
+Nightlatch is one local binary backed by a Rust library, working over one state file. An operator enrolls a credential once, naming the scopes it may be granted for and taking the value from a file, never from an argument. A tool then asks for a grant against one enrolled scope and receives a capability token, and the state keeps only the hash of that token. Redeem presents the token and returns the real value only while the grant stands live for exactly the scope it names, and every refusal names its reason. The state document (`nightlatch-state/1`) sits inside an encrypted `nightlatch-envelope/1` envelope on disk, sealed under a key the operating system keychain holds, or under a key derived from a passphrase on a machine where no keychain service answers. Ironpost guards the calls, and nightlatch guards the credentials the calls ask for.
 
-[![CI](https://github.com/david-engelmann/nightlatch/actions/workflows/ci.yml/badge.svg)](https://github.com/david-engelmann/nightlatch/actions/workflows/ci.yml) [![Portability](https://github.com/david-engelmann/nightlatch/actions/workflows/portability.yml/badge.svg)](https://github.com/david-engelmann/nightlatch/actions/workflows/portability.yml) [![Release v0.2.1](https://img.shields.io/github/v/release/david-engelmann/nightlatch)](https://github.com/david-engelmann/nightlatch/releases/tag/v0.2.1) [![Rust 1.91+](https://img.shields.io/badge/rust-1.91%2B-orange.svg)](Cargo.toml) [![License MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/david-engelmann/nightlatch/actions/workflows/ci.yml/badge.svg)](https://github.com/david-engelmann/nightlatch/actions/workflows/ci.yml) [![Portability](https://github.com/david-engelmann/nightlatch/actions/workflows/portability.yml/badge.svg)](https://github.com/david-engelmann/nightlatch/actions/workflows/portability.yml) [![Crates.io](https://img.shields.io/crates/v/nightlatch.svg)](https://crates.io/crates/nightlatch) [![Docs.rs](https://docs.rs/nightlatch/badge.svg)](https://docs.rs/nightlatch) [![Handbook](https://img.shields.io/badge/handbook-mdBook-10b981.svg)](https://david-engelmann.github.io/nightlatch/) [![Release v0.3.0](https://img.shields.io/github/v/release/david-engelmann/nightlatch)](https://github.com/david-engelmann/nightlatch/releases/tag/v0.3.0) [![Rust 1.91+](https://img.shields.io/badge/rust-1.91%2B-orange.svg)](Cargo.toml) [![License MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [Install](#install) | [Quickstart](#quickstart) | [Architecture](#architecture) | [Usage](#usage) | [Guides and examples](#guides-and-examples) | [Operator Guide](docs/GUIDE.md) | [Contributing](CONTRIBUTING.md) | [Contract](CONTRACT.md)
 
@@ -51,40 +51,37 @@ Every grant mints a fresh random id, so a run of your own prints a different id 
 
 Nightlatch depends on none of these. The [Optional composition](#optional-composition) section shows how a host can combine them.
 
-- [ironpost](https://github.com/david-engelmann/ironpost), the tool call firewall, decides whether a proposed call may run before nightlatch releases a credential to it.
+- [ironpost](https://github.com/david-engelmann/ironpost) decides whether a proposed call may run before nightlatch releases a credential to it.
 - [arvin](https://github.com/david-engelmann/arvin) keeps an agent run on a staged cutoff and can trigger a nightlatch cutoff for that run.
 - [mayflybox](https://github.com/david-engelmann/mayflybox), the mayfly sandbox, runs one command in a disposable directory with a scrubbed environment.
 - [hookdoctor](https://github.com/david-engelmann/hookdoctor) reports which hooks in an agent harness fire, stay silent, or fire without effect.
 
 ## Docs
 
-- [docs/GUIDE.md](docs/GUIDE.md), the operator and credential custody guide.
+- [Operator Handbook](https://david-engelmann.github.io/nightlatch/) ([docs/README.md](docs/README.md) and [docs/GUIDE.md](docs/GUIDE.md)), the operator and credential custody guide.
 - [CONTRACT.md](CONTRACT.md), the obligations the broker meets.
-- [examples/](examples), the Rust quickstart, the Python broker walkthrough, and the redeem wrapper.
+- [examples/README.md](examples/README.md), the Rust quickstart, the Python broker walkthrough, and the redeem wrapper.
 - [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md).
 
 ## Install
 
-Install the `nightlatch` CLI from the `v0.2.1` git tag with Cargo, download prebuilt Linux, macOS, and Windows binary archives from [the v0.2.1 GitHub Release](https://github.com/david-engelmann/nightlatch/releases/tag/v0.2.1), or build from a clean checkout. Pass `--bin nightlatch` so only the `nightlatch` binary is installed without the shared `codepoint_scan` helper.
+Install the `nightlatch` CLI from Crates.io (or with `cargo-binstall` or the checksum-verifying `install.sh` script), download prebuilt Linux, macOS, and Windows binary archives from [the v0.3.0 GitHub Release](https://github.com/david-engelmann/nightlatch/releases/tag/v0.3.0), or build from a clean checkout.
 
 On Linux, building from source also needs the `libdbus-1` development package, `libdbus-1-dev`, and `pkg-config`, the two the workflow installs before its gate.
 
 ```
-cargo install --git https://github.com/david-engelmann/nightlatch.git --tag v0.2.1 --bin nightlatch
+cargo install nightlatch
+cargo binstall nightlatch
+curl -fsSL https://raw.githubusercontent.com/david-engelmann/nightlatch/v0.3.0/install.sh | sh
 ```
 
-The v0.2.1 tag and its release archives predate the rename, so the binary they install still carries the earlier name. Until a release is cut from the renamed tree, install from main.
-
-```
-cargo install --git https://github.com/david-engelmann/nightlatch.git --bin nightlatch
-```
-
-From a local checkout, install the binary with Cargo.
+From a local checkout, install the binary and generate shell completions (`bash`, `zsh`, `fish`, or `powershell`).
 
 ```
 git clone https://github.com/david-engelmann/nightlatch.git
 cd nightlatch
-cargo install --path . --bin nightlatch
+cargo install --path .
+nightlatch completions zsh > ~/.zfunc/_nightlatch
 ```
 
 ## Quickstart
@@ -417,11 +414,13 @@ NIGHTLATCH_PASSPHRASE='SYNTHETIC-TEST-VALUE-next-pass' NIGHTLATCH_TOKEN="$TOKEN"
 
 ### Optional composition
 
-Nightlatch is completely standalone and depends on zero sibling packages. In hosts that combine multiple tools, `ironpost` gates whether a proposed call may run, `nightlatch` mints a short-lived scoped grant tagged with `--run RUN_ID` and injects it into an approved tool process via `examples/redeem_wrapper.py`, `arvin` tracks run health and triggers `nightlatch --state vault.json cutoff --run RUN_ID` on escalation, and `mayfly` isolates the child command with `--allow-env`.
+![nightlatch safety stack](docs/assets/safety-stack.svg)
+
+Nightlatch is completely standalone and depends on zero sibling packages. In hosts that combine multiple tools, `ironpost` gates whether a proposed call may run, `nightlatch` mints a short-lived scoped grant tagged with `--run RUN_ID` and injects it into an approved tool process via `examples/redeem_wrapper.py`, `arvin` tracks run health and triggers `nightlatch --state vault.json cutoff --run RUN_ID` on escalation, and `mayflybox` isolates the child command with `--allow-env`.
 
 ## Guides and examples
 
-Read [docs/GUIDE.md](docs/GUIDE.md) for the operator and credential custody guide covering keychain versus Argon2id passphrase custody, `XChaCha20-Poly1305` envelope sealing, scope and TTL design, zero-leak secret injection through [examples/redeem_wrapper.py](examples/redeem_wrapper.py), rotation, atomic rekey, and emergency run cutoff, and see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) for contributor gates and vulnerability reporting. From a local checkout, run the self-contained Rust and Python quickstarters in [examples/quickstart.rs](examples/quickstart.rs) and [examples/broker_walkthrough.py](examples/broker_walkthrough.py).
+Read [docs/GUIDE.md](docs/GUIDE.md) for the operator and credential custody guide covering keychain versus Argon2id passphrase custody, `XChaCha20-Poly1305` envelope sealing, scope and TTL design, zero-leak secret injection through [examples/redeem_wrapper.py](examples/redeem_wrapper.py), rotation, atomic rekey, and emergency run cutoff, and see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) for contributor gates and vulnerability reporting. From a local checkout, browse [examples/README.md](examples/README.md) and run the self-contained Rust and Python quickstarters in [examples/quickstart.rs](examples/quickstart.rs) and [examples/broker_walkthrough.py](examples/broker_walkthrough.py).
 
 ```
 cargo build --bin nightlatch
@@ -437,9 +436,7 @@ What does not stand proven. The keychain route is verified against a live Secret
 
 What is not built. Nightlatch has no daemon, no network service, and no Python binding, and the binding absence is by design. Nothing watches the state file, and a grant is judged at the instant a redeem presents it, so expiry needs no timer.
 
-Closed perfection rounds are 100 of 100. A round counts only when a full cycle of work and audit and review and red team and approval has closed, and seeding and setup are not rounds.
-
-The contract lives in CONTRACT.md, where obligations DK-1 to DK-31 state the broker semantics, the limits, and the custody, envelope, status, rekey, and v0.2.0 release packaging rules, and the operator guide, runnable quickstarters, and verified install paths, and the visual SVG assets, README and guide architecture sections, contributor documentation, issue templates, and module obligation bounds.
+The contract lives in CONTRACT.md, where obligations DK-1 to DK-32 state the broker semantics, the limits, the custody, envelope, status, rekey, and release packaging rules, the operator guide, runnable quickstarters, and verified install paths, the visual SVG assets, README and guide architecture sections, contributor documentation, issue templates, and module obligation bounds, and the v0.3.0 version parity, workspace scanner isolation, shell completions, checksum installer, adaptive SVGs, and mdBook operator handbook.
 
 The remote seed was verified on 2026-11-02 against the staged seed and its commit is 08a05b881350c6ca5eb8a42af28d25f194c6d039, a parentless commit holding exactly README.md and LICENSE and .gitignore.
 

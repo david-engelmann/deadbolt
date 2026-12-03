@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img">
+  <style>
+    :root { --bg0: #0b101b; --bg1: #0f172a; --bg2: #0b1120; --frame-stroke: #243247; --grid-dot: #94a3b8; --panel0: #151f32; --panel1: #0f172a; --panel-stroke: #293548; --card-bg: #0f172a; --card-alt: #131c2e; --card-stroke: #334155; --card-stroke-hi: #475569; --ink-title: #f8fafc; --ink-head: #e2e8f0; --ink-body: #cbd5e1; --ink-muted: #94a3b8; --tint-red-bg: #311217; --tint-red-ink: #fca5a5; --tint-amber-bg: #2a2009; --tint-amber-ink: #fde68a; --tint-orange-bg: #2b1710; --tint-orange-ink: #fdba74; --tint-green-bg: #0c291a; --tint-green-ink: #86efac; --tint-emerald-bg: #0c2820; --tint-emerald-ink: #6ee7b7; --tint-blue-bg: #0d2538; --tint-blue-ink: #7dd3fc; --tint-purple-bg: #1e1538; --tint-purple-ink: #ddd6fe; --tint-teal-bg: #112625; --tint-teal-ink: #5eead4; }
+    @media (prefers-color-scheme: dark) { :root { --bg0: #0b101b; --bg1: #0f172a; --bg2: #0b1120; --frame-stroke: #243247; --grid-dot: #94a3b8; --panel0: #151f32; --panel1: #0f172a; --panel-stroke: #293548; --card-bg: #0f172a; --card-alt: #131c2e; --card-stroke: #334155; --card-stroke-hi: #475569; --ink-title: #f8fafc; --ink-head: #e2e8f0; --ink-body: #cbd5e1; --ink-muted: #94a3b8; --tint-red-bg: #311217; --tint-red-ink: #fca5a5; --tint-amber-bg: #2a2009; --tint-amber-ink: #fde68a; --tint-orange-bg: #2b1710; --tint-orange-ink: #fdba74; --tint-green-bg: #0c291a; --tint-green-ink: #86efac; --tint-emerald-bg: #0c2820; --tint-emerald-ink: #6ee7b7; --tint-blue-bg: #0d2538; --tint-blue-ink: #7dd3fc; --tint-purple-bg: #1e1538; --tint-purple-ink: #ddd6fe; --tint-teal-bg: #112625; --tint-teal-ink: #5eead4; } }
+    @media (prefers-color-scheme: light) { :root { --bg0: #f8fafc; --bg1: #f1f5f9; --bg2: #e2e8f0; --frame-stroke: #cbd5e1; --grid-dot: #64748b; --panel0: #ffffff; --panel1: #f8fafc; --panel-stroke: #cbd5e1; --card-bg: #ffffff; --card-alt: #f1f5f9; --card-stroke: #cbd5e1; --card-stroke-hi: #94a3b8; --ink-title: #0f172a; --ink-head: #1e293b; --ink-body: #334155; --ink-muted: #475569; --tint-red-bg: #fef2f2; --tint-red-ink: #b91c1c; --tint-amber-bg: #fffbeb; --tint-amber-ink: #b45309; --tint-orange-bg: #fff7ed; --tint-orange-ink: #c2410c; --tint-green-bg: #f0fdf4; --tint-green-ink: #15803d; --tint-emerald-bg: #ecfdf5; --tint-emerald-ink: #047857; --tint-blue-bg: #f0f9ff; --tint-blue-ink: #0369a1; --tint-purple-bg: #f5f3ff; --tint-purple-ink: #6d28d9; --tint-teal-bg: #f0fdfa; --tint-teal-ink: #0f766e; } }
+    .s-bg0 { stop-color: var(--bg0); }
+    .s-bg1 { stop-color: var(--bg1); }
+    .s-bg2 { stop-color: var(--bg2); }
+    .s-panel0 { stop-color: var(--panel0); }
+    .s-panel1 { stop-color: var(--panel1); }
+    .f-frame { stroke: var(--frame-stroke); }
+    .f-panel { stroke: var(--panel-stroke); }
+    .f-card { fill: var(--card-bg); stroke: var(--card-stroke); }
+    .f-card-hi { fill: var(--card-bg); stroke: var(--card-stroke-hi); }
+    .f-card-only { fill: var(--card-bg); }
+    .f-pill { fill: var(--card-alt); stroke: var(--card-stroke); }
+    .t-title { fill: var(--ink-title); }
+    .t-head { fill: var(--ink-head); }
+    .t-body { fill: var(--ink-body); }
+    .t-muted { fill: var(--ink-muted); }
+    .b-red { fill: var(--tint-red-bg); }
+    .t-red { fill: var(--tint-red-ink); }
+    .b-amber { fill: var(--tint-amber-bg); }
+    .t-amber { fill: var(--tint-amber-ink); }
+    .b-orange { fill: var(--tint-orange-bg); }
+    .t-orange { fill: var(--tint-orange-ink); }
+    .b-green { fill: var(--tint-green-bg); }
+    .t-green { fill: var(--tint-green-ink); }
+    .b-emerald { fill: var(--tint-emerald-bg); }
+    .t-emerald { fill: var(--tint-emerald-ink); }
+    .b-blue { fill: var(--tint-blue-bg); }
+    .t-blue { fill: var(--tint-blue-ink); }
+    .b-purple { fill: var(--tint-purple-bg); }
+    .t-purple { fill: var(--tint-purple-ink); }
+    .b-teal { fill: var(--tint-teal-bg); }
+    .t-teal { fill: var(--tint-teal-ink); }
+  </style>
+  <defs>
+    <linearGradient id="sc-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop class="s-bg0" offset="0%" stop-color="#0b101b"/>
+      <stop class="s-bg1" offset="55%" stop-color="#0f172a"/>
+      <stop class="s-bg2" offset="100%" stop-color="#0b1120"/>
+    </linearGradient>
+    <linearGradient id="sc-accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <pattern id="sc-grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#94a3b8" fill-opacity="0.12"/>
+    </pattern>
+  </defs>
+  <rect x="0" y="0" width="1280" height="640" fill="url(#sc-bg)"/>
+  <rect x="0" y="0" width="1280" height="640" fill="url(#sc-grid)"/>
+  <rect class="f-frame" x="28" y="28" width="1224" height="584" rx="28" fill="none" stroke="#243247" stroke-width="2"/>
+  <path d="M 60 29 L 1220 29" stroke="url(#sc-accent)" stroke-width="4" stroke-linecap="round"/>
+
+  <text class="t-muted" x="84" y="120" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="16" font-weight="600" fill="#94a3b8">github.com/david-engelmann/nightlatch</text>
+  <text class="t-title" x="84" y="226" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="68" font-weight="800" fill="#f8fafc" letter-spacing="-1.5">nightlatch</text>
+  <rect class="b-emerald" x="462" y="182" width="96" height="36" rx="18" fill="#0c2820" stroke="#10b981" stroke-width="1.5"/>
+  <text class="t-emerald" x="510" y="206" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="17" font-weight="700" fill="#6ee7b7">v0.3.0</text>
+
+  <text class="t-head" x="84" y="314" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="32" font-weight="700" fill="#e2e8f0">Encrypted capability secrets broker for autonomous agents</text>
+  <text class="t-muted" x="84" y="368" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="21" fill="#94a3b8">XChaCha20-Poly1305 envelope, OS Keychain or Argon2id custody, scoped TTL grants, and cutoff.</text>
+  <text class="t-muted" x="84" y="416" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="17" fill="#94a3b8">david-engelmann.github.io/nightlatch</text>
+
+  <rect class="b-emerald" x="84" y="470" width="276" height="42" rx="21" fill="#0c2820" stroke="#10b981" stroke-width="1.4"/>
+  <text class="t-emerald" x="222" y="496" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="15" font-weight="600" fill="#6ee7b7">cargo install nightlatch</text>
+  <rect class="f-pill" x="378" y="470" width="246" height="42" rx="21" fill="#131c2e" stroke="#334155" stroke-width="1.4"/>
+  <text class="t-body" x="501" y="496" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="15" font-weight="600" fill="#cbd5e1">nightlatch-envelope/1</text>
+  <rect class="f-pill" x="642" y="470" width="256" height="42" rx="21" fill="#131c2e" stroke="#334155" stroke-width="1.4"/>
+  <text class="t-body" x="770" y="496" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="15" font-weight="600" fill="#cbd5e1">OS Keychain + Argon2id</text>
+  <rect class="f-pill" x="916" y="470" width="180" height="42" rx="21" fill="#131c2e" stroke="#334155" stroke-width="1.4"/>
+  <text class="t-body" x="1006" y="496" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="15" font-weight="600" fill="#cbd5e1">MIT License</text>
+</svg>

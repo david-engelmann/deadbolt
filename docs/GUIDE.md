@@ -76,4 +76,4 @@ python3 examples/broker_walkthrough.py
 
 ## 6. Optional composition with sibling tools
 
-Nightlatch has zero dependency on any sibling crate or package, and deliberately ships no Python C-extension so secret bytes do not linger in a long-lived interpreter heap. When paired with `ironpost`, `arvin`, and `mayfly`, `ironpost` approves the tool call first, `nightlatch` redeems the scoped secret through `examples/redeem_wrapper.py` into `mayfly run --allow-env`, and `arvin` triggers `nightlatch cutoff --run RUN_ID` whenever a run escalates to `cut budget` or `kill`.
+Nightlatch has zero dependency on any sibling crate or package, and deliberately ships no Python C-extension so secret bytes do not linger in a long-lived interpreter heap. When paired with `ironpost`, `arvin`, and `mayflybox`, `ironpost` approves the tool call first, `nightlatch` redeems the scoped secret through `examples/redeem_wrapper.py` into `mayflybox run --allow-env`, and `arvin` triggers `nightlatch cutoff --run RUN_ID` whenever a run escalates to `cut budget` or `kill`.

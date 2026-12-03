@@ -6,7 +6,7 @@
 //! key the custody module holds. Every change is published by atomic
 //! rename under one exclusive advisory lock, and on Unix the state
 //! file mode is gated on every open. The obligations this code
-//! answers to are DK-1 to DK-31 in CONTRACT.md.
+//! answers to are DK-1 to DK-32 in CONTRACT.md.
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};

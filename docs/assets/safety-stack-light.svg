@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 264" width="1200" height="264" role="img">
+  <defs>
+    <linearGradient id="ss-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop class="s-bg0" offset="0%" stop-color="#f8fafc"/>
+      <stop class="s-bg1" offset="55%" stop-color="#f1f5f9"/>
+      <stop class="s-bg2" offset="100%" stop-color="#e2e8f0"/>
+    </linearGradient>
+    <linearGradient id="ss-accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <linearGradient id="ss-panel" x1="0" y1="0" x2="0" y2="1">
+      <stop class="s-panel0" offset="0%" stop-color="#ffffff"/>
+      <stop class="s-panel1" offset="100%" stop-color="#f8fafc"/>
+    </linearGradient>
+    <pattern id="ss-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#64748b" fill-opacity="0.12"/>
+    </pattern>
+  </defs>
+  <rect class="f-frame" x="4" y="4" width="1192" height="256" rx="18" fill="url(#ss-bg)" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="4" y="4" width="1192" height="256" rx="18" fill="url(#ss-grid)"/>
+  <path d="M 22 4.75 L 1178 4.75" stroke="url(#ss-accent)" stroke-width="2.5" stroke-linecap="round"/>
+  <text class="t-title" x="40" y="42" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="18" font-weight="700" fill="#0f172a">Optional Four-Tool Agent Safety Composition (Zero Shared Dependencies)</text>
+  <text class="t-muted" x="40" y="64" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12.5" fill="#475569">Each binary works standalone in any agent harness or composes cleanly across run health, call gating, secret custody, and sandboxing</text>
+  <rect x="40" y="88" width="262" height="148" rx="13" fill="url(#ss-panel)" stroke="#f97316" stroke-width="1.2"/>
+  <text class="t-orange" x="58" y="117" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="14" font-weight="700" fill="#c2410c">1. arvin</text>
+  <text class="t-title" x="58" y="141" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="13" font-weight="700" fill="#0f172a">Staged Run Cutoff</text>
+  <text class="t-body" x="58" y="165" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="11.5" fill="#334155">Polls stage before each step</text>
+  <text class="t-muted" x="58" y="185" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="10.8" fill="#475569">warn -&gt; cut budget -&gt; kill</text>
+  <rect class="f-card" x="58" y="198" width="226" height="24" rx="7" fill="#ffffff" stroke="#cbd5e1"/>
+  <text class="t-body" x="171" y="214" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="10.5" fill="#334155">deadman-state/1</text>
+  <rect x="326" y="88" width="262" height="148" rx="13" fill="url(#ss-panel)" stroke="#38bdf8" stroke-width="1.2"/>
+  <text class="t-blue" x="344" y="117" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="14" font-weight="700" fill="#0369a1">2. ironpost</text>
+  <text class="t-title" x="344" y="141" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="13" font-weight="700" fill="#0f172a">Tool-Call Firewall</text>
+  <text class="t-body" x="344" y="165" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="11.5" fill="#334155">Deny-first rules + referrals</text>
+  <text class="t-muted" x="344" y="185" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="10.8" fill="#475569">allow | rewrite | deny | escalate</text>
+  <rect class="f-card" x="344" y="198" width="226" height="24" rx="7" fill="#ffffff" stroke="#cbd5e1"/>
+  <text class="t-body" x="457" y="214" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="10.5" fill="#334155">ironpost-decision/2</text>
+  <rect x="612" y="88" width="262" height="148" rx="13" fill="url(#ss-panel)" stroke="#10b981" stroke-width="2.2"/>
+  <rect class="b-emerald" x="790" y="102" width="70" height="20" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1"/>
+  <text class="t-emerald" x="825" y="116" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="10" font-weight="700" fill="#047857">THIS REPO</text>
+  <text class="t-emerald" x="630" y="117" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="14" font-weight="700" fill="#047857">3. nightlatch</text>
+  <text class="t-title" x="630" y="141" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="13" font-weight="700" fill="#0f172a">Capability Secrets Broker</text>
+  <text class="t-body" x="630" y="165" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="11.5" fill="#334155">Mints short-lived scoped tokens</text>
+  <text class="t-muted" x="630" y="185" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="10.8" fill="#475569">cutoff --run revokes on trip</text>
+  <rect class="f-card" x="630" y="198" width="226" height="24" rx="7" fill="#ffffff" stroke="#cbd5e1"/>
+  <text class="t-body" x="743" y="214" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="10.5" fill="#334155">nightlatch-envelope/1</text>
+  <rect x="898" y="88" width="262" height="148" rx="13" fill="url(#ss-panel)" stroke="#8b5cf6" stroke-width="1.2"/>
+  <text class="t-purple" x="916" y="117" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="14" font-weight="700" fill="#6d28d9">4. mayflybox</text>
+  <text class="t-title" x="916" y="141" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="13" font-weight="700" fill="#0f172a">Disposable Sandbox</text>
+  <text class="t-body" x="916" y="165" font-family='ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="11.5" fill="#334155">Isolated namespaces + ro-bind</text>
+  <text class="t-muted" x="916" y="185" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="10.8" fill="#475569">Scrubs env and incinerates box</text>
+  <rect class="f-card" x="916" y="198" width="226" height="24" rx="7" fill="#ffffff" stroke="#cbd5e1"/>
+  <text class="t-body" x="1029" y="214" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="10.5" fill="#334155">Linux NamespaceBackend</text>
+  <path d="M 305 162 L 321 162" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
+  <polygon points="324,162 316,157 316,167" fill="#64748b"/>
+  <path d="M 591 162 L 607 162" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
+  <polygon points="610,162 602,157 602,167" fill="#64748b"/>
+  <path d="M 877 162 L 893 162" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
+  <polygon points="896,162 888,157 888,167" fill="#64748b"/>
+</svg>

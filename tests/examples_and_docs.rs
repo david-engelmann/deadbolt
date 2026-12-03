@@ -169,15 +169,14 @@ fn prose_scanner_rejects_colons_semicolons_and_table_prose_punctuation() {
 
 #[test]
 fn lib_doc_contract_and_guide_satisfy_dk30() {
-    // Mechanical update for obligation DK-31, which extends the documented
-    // obligation span in src/lib.rs from DK-1..DK-30 to DK-1..DK-31.
+    // Mechanical update for obligation DK-32 extending the documented span in src/lib.rs to DK-1..DK-32.
     let lib_rs = std::fs::read_to_string(repo_root().join("src/lib.rs")).expect("src/lib.rs");
     assert!(
-        lib_rs.contains("DK-1 to DK-31 in CONTRACT.md"),
-        "src/lib.rs must name the full obligation range DK-1 to DK-31"
+        lib_rs.contains("DK-1 to DK-32 in CONTRACT.md"),
+        "src/lib.rs must name the full obligation range DK-1 to DK-32"
     );
     assert!(!lib_rs.contains("DK-1 to DK-28"));
-    assert!(!lib_rs.contains("DK-1 to DK-30"));
+    assert!(!lib_rs.contains("DK-1 to DK-31"));
 
     let contract_path = repo_root().join("CONTRACT.md");
     let contract = std::fs::read_to_string(&contract_path).expect("CONTRACT.md exists");
@@ -193,7 +192,16 @@ fn lib_doc_contract_and_guide_satisfy_dk30() {
     let guide = std::fs::read_to_string(&guide_path).expect("docs/GUIDE.md exists");
     assert_clean_prose(&guide_path, &guide);
     assert_sanitized(&guide_path, &guide);
-    assert!(!guide.contains("cargo install nightlatch"));
+    // Mechanical consequence of obligation DK-32 licensing bare cargo install nightlatch at v0.3.0
+    // while isolating codepoint_scan so no cargo install line requires --bin.
+    for line in guide.lines() {
+        if line.trim().starts_with("cargo install ") {
+            assert!(
+                !line.contains("--bin "),
+                "cargo install must not require --bin: {line}"
+            );
+        }
+    }
 
     for needle in [
         "nightlatch-envelope/1",
@@ -213,9 +221,10 @@ fn lib_doc_contract_and_guide_satisfy_dk30() {
         "rekey",
         "examples/quickstart.rs",
         "examples/broker_walkthrough.py",
+        // Mechanical consequence of sibling v0.3.0 rename (mayfly -> mayflybox).
         "ironpost",
         "arvin",
-        "mayfly",
+        "mayflybox",
     ] {
         assert!(guide.contains(needle), "docs/GUIDE.md missing {needle:?}");
     }
@@ -228,26 +237,30 @@ fn readme_install_avoids_third_party_bare_crate_and_links_guides() {
     assert_clean_prose(&readme_path, &readme);
     assert_sanitized(&readme_path, &readme);
 
-    // Mechanical consequence of the v0.2.1 patch cut superseding DK-30's v0.2.0 tag and release figures.
+    // Mechanical consequence of obligation DK-32 advancing nightlatch to v0.3.0.
     for required in [
-        "[![Release v0.2.1](https://img.shields.io/github/v/release/david-engelmann/nightlatch)](https://github.com/david-engelmann/nightlatch/releases/tag/v0.2.1)",
-        "[the v0.2.1 GitHub Release](https://github.com/david-engelmann/nightlatch/releases/tag/v0.2.1)",
-        "cargo install --git https://github.com/david-engelmann/nightlatch.git --tag v0.2.1 --bin nightlatch",
-        "cargo install --path . --bin nightlatch",
+        "[![Release v0.3.0](https://img.shields.io/github/v/release/david-engelmann/nightlatch)](https://github.com/david-engelmann/nightlatch/releases/tag/v0.3.0)",
+        "[the v0.3.0 GitHub Release](https://github.com/david-engelmann/nightlatch/releases/tag/v0.3.0)",
+        "cargo install nightlatch",
+        "cargo binstall nightlatch",
+        "install.sh",
+        "cargo install --path .",
         "[docs/GUIDE.md](docs/GUIDE.md)",
+        "[examples/README.md](examples/README.md)",
         "[examples/quickstart.rs](examples/quickstart.rs)",
         "[examples/broker_walkthrough.py](examples/broker_walkthrough.py)",
     ] {
         assert!(readme.contains(required), "README.md missing {required:?}");
     }
-    assert!(
-        !readme.contains("cargo install nightlatch"),
-        "README.md must not instruct bare cargo install nightlatch"
-    );
-    assert!(
-        !readme.contains("releases/tag/v0.2.0") && !readme.contains("--tag v0.2.0"),
-        "README.md must not retain stale v0.2.0 release or tag links"
-    );
+    for line in readme.lines() {
+        if line.trim().starts_with("cargo install ") {
+            assert!(
+                !line.contains("--bin "),
+                "cargo install must not require --bin: {line}"
+            );
+        }
+    }
+    assert!(!readme.contains("releases/tag/v0.2.") && !readme.contains("--tag v0.2."));
 }
 
 #[test]
@@ -313,7 +326,12 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
     assert_sanitized(&contract_path, dk31_section);
     assert!(dk31_section.contains("Obligation DK-31"));
 
-    for rel in ["docs/assets/hero.svg", "docs/assets/architecture.svg"] {
+    for rel in [
+        "docs/assets/hero.svg",
+        "docs/assets/architecture.svg",
+        "docs/assets/safety-stack.svg",
+        "docs/assets/social-card.svg",
+    ] {
         let svg_path = repo_root().join(rel);
         let svg = std::fs::read_to_string(&svg_path).unwrap_or_else(|_| panic!("{rel} exists"));
         assert_sanitized(&svg_path, &svg);
@@ -328,6 +346,14 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
             .status()
             .expect("parse SVG with ElementTree");
         assert!(status.success(), "{rel} failed strict XML SVG parse");
+        assert!(
+            svg.contains("prefers-color-scheme: dark"),
+            "{rel} missing dark theme rule"
+        );
+        assert!(
+            svg.contains("prefers-color-scheme: light"),
+            "{rel} missing light theme rule"
+        );
     }
     let reject_notsvg = Command::new(find_python())
         .args([
@@ -341,19 +367,28 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
     let hero_svg =
         std::fs::read_to_string(repo_root().join("docs/assets/hero.svg")).expect("hero.svg");
     assert!(!hero_svg.contains("state hash"));
-    assert!(hero_svg.contains(">v0.2.1</text>") && !hero_svg.contains("v0.2.0"));
+    assert!(
+        hero_svg.contains(">v0.3.0</text>")
+            && !hero_svg.contains("v0.2.")
+            && hero_svg.contains("nightlatch")
+    );
     let arch_svg = std::fs::read_to_string(repo_root().join("docs/assets/architecture.svg"))
         .expect("architecture.svg");
     assert!(arch_svg.contains("header (payload, route, store, opt kdf) AAD"));
 
+    // Mechanical consequence of obligation DK-32 advancing nightlatch to v0.3.0
+    // and publishing nightlatch on crates.io and docs.rs (licensing shields.io/crates/).
     let readme = std::fs::read_to_string(repo_root().join("README.md")).expect("README.md");
     for needle in [
         "![nightlatch overview](docs/assets/hero.svg)",
         "![nightlatch architecture](docs/assets/architecture.svg)",
+        "![nightlatch safety stack](docs/assets/safety-stack.svg)",
         "## Architecture",
         "grant receipts",
         "ci.yml/badge.svg",
         "portability.yml/badge.svg",
+        "crates.io/crates/nightlatch",
+        "docs.rs/nightlatch",
         "img.shields.io/github/v/release/david-engelmann/nightlatch",
         "rust-1.91%2B-orange.svg",
         "license-MIT-blue.svg",
@@ -371,16 +406,8 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
         assert!(readme.contains(needle), "README.md missing {needle:?}");
     }
     assert!(!readme.contains("state hashes"));
-    for forbidden in [
-        "crates.io/crates/nightlatch",
-        "shields.io/crates/",
-        "docs.rs/nightlatch",
-    ] {
-        assert!(
-            !readme.contains(forbidden),
-            "README.md must not badge unrelated third-party crate ({forbidden})"
-        );
-    }
+    // Mechanical consequence of obligation DK-32 publishing nightlatch on crates.io and docs.rs at v0.3.0;
+    // repo-wide absence of legacy working names is pinned in tests/setup.rs.
 
     let guide = std::fs::read_to_string(repo_root().join("docs/GUIDE.md")).expect("docs/GUIDE.md");
     assert!(guide.contains("![nightlatch architecture](assets/architecture.svg)"));
@@ -662,7 +689,7 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
                 "name: Bug report",
                 "SECURITY.md",
                 "nightlatch --version",
-                "placeholder: \"nightlatch 0.2.1\"",
+                "placeholder: \"nightlatch 0.3.0\"",
             ][..],
         ),
         (
@@ -686,8 +713,38 @@ fn visual_assets_contributing_and_issue_forms_satisfy_dk31() {
         assert_sanitized(&p, &yml);
         assert!(!yml.contains('\u{2014}') && !yml.contains('\u{2013}'));
         assert!(valid_issue_form_yaml(&yml), "{rel} failed YAML check");
+        // Mechanical consequence of obligation DK-32 updating issue templates to nightlatch 0.3.0;
+        // repo-wide absence of legacy working names is pinned in tests/setup.rs.
         for m in markers {
             assert!(yml.contains(m), "{rel} missing {m:?}");
         }
+    }
+}
+
+#[test]
+fn dk32_contract_docs_index_examples_index_and_handbook_are_clean() {
+    let contract_path = repo_root().join("CONTRACT.md");
+    let contract = std::fs::read_to_string(&contract_path).unwrap();
+    let (_, dk32_section) = contract
+        .split_once("## Workspace scanner isolation, shell completions, operator handbook, and v0.3.0 amendment")
+        .expect("DK-32 section present");
+    assert_clean_prose(&contract_path, dk32_section);
+    assert_sanitized(&contract_path, dk32_section);
+    assert!(dk32_section.contains("Obligation DK-32"));
+
+    for rel in [
+        "docs/README.md",
+        "examples/README.md",
+        "book/src/README.md",
+        "book/src/guide.md",
+        "book/src/architecture.md",
+        "book/src/formats.md",
+        "book/src/integration.md",
+        "book/src/security.md",
+    ] {
+        let p = repo_root().join(rel);
+        let text = std::fs::read_to_string(&p).unwrap_or_else(|_| panic!("{rel} exists"));
+        assert_clean_prose(&p, &text);
+        assert_sanitized(&p, &text);
     }
 }
