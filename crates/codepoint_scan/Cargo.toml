@@ -1,0 +1,12 @@
+[package]
+name = "codepoint_scan"
+version = "0.3.0"
+edition = "2021"
+rust-version = "1.91"
+publish = false
+description = "Internal codepoint scanner for repository typography gates"
+license = "MIT"
+
+[[bin]]
+name = "codepoint_scan"
+path = "src/main.rs"
