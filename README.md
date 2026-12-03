@@ -6,7 +6,7 @@ A secrets broker for agents, where a credential is enrolled once and tools redee
 
 Deadbolt is one local binary backed by a Rust library, working over one state file. An operator enrolls a credential once, naming the scopes it may be granted for and taking the value from a file, never from an argument. A tool then asks for a grant against one enrolled scope and receives a capability token, and the state keeps only the hash of that token. Redeem presents the token and returns the real value only while the grant stands live for exactly the scope it names, and every refusal names its reason. The state document sits inside an encrypted envelope on disk, sealed under a key the operating system keychain holds, or under a key derived from a passphrase on a machine where no keychain service answers. Portcullis guards the calls, deadbolt guards the credentials the calls ask for.
 
-[![CI](https://github.com/david-engelmann/deadbolt/actions/workflows/ci.yml/badge.svg)](https://github.com/david-engelmann/deadbolt/actions/workflows/ci.yml) [![Portability](https://github.com/david-engelmann/deadbolt/actions/workflows/portability.yml/badge.svg)](https://github.com/david-engelmann/deadbolt/actions/workflows/portability.yml) [![Release v0.2.0](https://img.shields.io/github/v/release/david-engelmann/deadbolt)](https://github.com/david-engelmann/deadbolt/releases/tag/v0.2.0) [![Rust 1.91+](https://img.shields.io/badge/rust-1.91%2B-orange.svg)](Cargo.toml) [![License MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/david-engelmann/deadbolt/actions/workflows/ci.yml/badge.svg)](https://github.com/david-engelmann/deadbolt/actions/workflows/ci.yml) [![Portability](https://github.com/david-engelmann/deadbolt/actions/workflows/portability.yml/badge.svg)](https://github.com/david-engelmann/deadbolt/actions/workflows/portability.yml) [![Release v0.2.1](https://img.shields.io/github/v/release/david-engelmann/deadbolt)](https://github.com/david-engelmann/deadbolt/releases/tag/v0.2.1) [![Rust 1.91+](https://img.shields.io/badge/rust-1.91%2B-orange.svg)](Cargo.toml) [![License MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [Install](#install) | [Quickstart](#quickstart) | [Architecture](#architecture) | [Usage](#usage) | [Guides and examples](#guides-and-examples) | [Operator Guide](docs/GUIDE.md) | [Contributing](CONTRIBUTING.md) | [Contract](CONTRACT.md)
 
@@ -65,12 +65,12 @@ Deadbolt depends on none of these. The [Optional composition](#optional-composit
 
 ## Install
 
-Install the `deadbolt` CLI from the `v0.2.0` git tag with Cargo, download prebuilt Linux, macOS, and Windows binary archives from [the v0.2.0 GitHub Release](https://github.com/david-engelmann/deadbolt/releases/tag/v0.2.0), or build from a clean checkout. Pass `--bin deadbolt` so only the `deadbolt` binary is installed without the shared `codepoint_scan` helper.
+Install the `deadbolt` CLI from the `v0.2.1` git tag with Cargo, download prebuilt Linux, macOS, and Windows binary archives from [the v0.2.1 GitHub Release](https://github.com/david-engelmann/deadbolt/releases/tag/v0.2.1), or build from a clean checkout. Pass `--bin deadbolt` so only the `deadbolt` binary is installed without the shared `codepoint_scan` helper.
 
 On Linux, building from source also needs the `libdbus-1` development package, `libdbus-1-dev`, and `pkg-config`, the two the workflow installs before its gate.
 
 ```
-cargo install --git https://github.com/david-engelmann/deadbolt.git --tag v0.2.0 --bin deadbolt
+cargo install --git https://github.com/david-engelmann/deadbolt.git --tag v0.2.1 --bin deadbolt
 ```
 
 From a local checkout, install the binary with Cargo.
