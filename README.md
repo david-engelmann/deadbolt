@@ -61,6 +61,8 @@ Deadbolt depends on none of these. The [Optional composition](#optional-composit
 ## Docs
 
 - [docs/GUIDE.md](docs/GUIDE.md), the operator and credential custody guide.
+- [docs/design.md](docs/design.md), what the tool is, why it matters, how it works, and the numbers measured with commands you can rerun.
+- [docs/README.md](docs/README.md) and [examples/README.md](examples/README.md), the index of the docs and of the examples with their captured output.
 - [CONTRACT.md](CONTRACT.md), the obligations the broker meets.
 - [examples/](examples), the Rust quickstart, the Python broker walkthrough, and the redeem wrapper.
 - [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md).
