@@ -2,6 +2,10 @@
 
 All notable changes to nightlatch are recorded in this file.
 
+## Unreleased
+
+- The project is renamed to nightlatch throughout, covering the crate, the binary, the environment variables, the keychain service name, and the state and envelope format tags. Stores written under the earlier format tags or keychain service name do not open with this build, and no fallback reads them. This is deliberate, and no compatibility path is kept. The release entries below are written with the current names, and the releases they describe shipped the identifiers that were current when they were cut.
+
 ## 0.2.1 on 2026-12-02
 
 - Operator guide at `docs/GUIDE.md`, runnable Rust and Python quickstarters (`examples/quickstart.rs` and `examples/broker_walkthrough.py`), visual SVG hero and architecture diagrams, `CONTRIBUTING.md`, GitHub issue forms, and crate-level rustdoc and README first-run and scope documentation landed under `DK-30` and `DK-31`.

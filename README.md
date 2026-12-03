@@ -73,6 +73,12 @@ On Linux, building from source also needs the `libdbus-1` development package, `
 cargo install --git https://github.com/david-engelmann/nightlatch.git --tag v0.2.1 --bin nightlatch
 ```
 
+The v0.2.1 tag and its release archives predate the rename, so the binary they install still carries the earlier name. Until a release is cut from the renamed tree, install from main.
+
+```
+cargo install --git https://github.com/david-engelmann/nightlatch.git --bin nightlatch
+```
+
 From a local checkout, install the binary with Cargo.
 
 ```

@@ -209,3 +209,7 @@ This amendment clarifies the closing clause of Amendment, audit Round 12, findin
 ## Release version parity v0.2.1 patch note
 
 Patch note recorded on 2026-12-02 for the v0.2.1 patch cut. The version figure 0.2.0 named in obligation DK-29 and the v0.2.0 git tag and GitHub Release figures named in obligation DK-30 stand superseded at 0.2.1 and v0.2.1 from this point forward while leaving all earlier paragraphs standing unedited as historical record. Every living manifest, release badge, install command, template placeholder, and diagram version seat carries 0.2.1, and the parity pins verify parity at 0.2.1 while leaving both nightlatch-state/1 and nightlatch-envelope/1 untouched.
+
+## Amendment of 2026-12-03, the rename
+
+Recorded on 2026-12-03 on the owner's order. Every identifier of the project now carries the name nightlatch, covering the crate, the binary, the environment variables, the keychain service name, and the state and envelope format tags. The paragraphs above were rewritten in place with the current names, so this record no longer shows the earlier ones. The installation and package probes recorded above for the v0.2.0 and v0.2.1 tags ran against the identifiers those tags carry, which predate the rename, and they are not evidence that those tags install the renamed binary. Stores written under the earlier format tags or keychain service name do not open with this build, and no fallback reads them. No obligation changes in substance.
